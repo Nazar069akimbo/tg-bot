@@ -1,4 +1,4 @@
-import os, sys, asyncio, logging, threading, time
+﻿import os, sys, asyncio, logging, threading, time
 from logging.handlers import RotatingFileHandler
 from datetime import datetime, timezone, timedelta
 from dotenv import load_dotenv
@@ -31,6 +31,7 @@ logging.basicConfig(
 )
 logging.getLogger('aiogram').setLevel(logging.WARNING)
 logger = logging.getLogger(__name__)
+_main_loop = None
 
 BOT_TOKEN = os.getenv("BOT_TOKEN")
 if not BOT_TOKEN:
@@ -56,34 +57,34 @@ def tribute_webhook():
     import hmac
     import hashlib
     from flask import request, jsonify
-    
+
     signature = request.headers.get('trbt-signature')
     api_key = os.getenv('TRIBUTE_API_KEY')
-    
+
     if not signature or not api_key:
         logger.warning("⚠️ Вебхук без подписи или API-ключа")
         return jsonify({"error": "Unauthorized"}), 401
-    
+
     expected = hmac.new(api_key.encode(), request.get_data(), hashlib.sha256).hexdigest()
     if not hmac.compare_digest(expected, signature):
         logger.warning("⚠️ Неверная подпись Tribute")
         return jsonify({"error": "Invalid signature"}), 401
-    
+
     data = request.json
     if data.get('name') != 'new_digital_product':
         return jsonify({"status": "ignored"}), 200
-    
+
     payload = data.get('payload', {})
     tx_id = payload.get('transaction_id') or payload.get('id')
     user_id = payload.get('telegram_user_id')
     product_name = payload.get('product_name', '')
-    
+
     if not user_id or not tx_id:
         return jsonify({"status": "no user or tx"}), 200
-    
+
     if check_tribute_transaction(tx_id):
         return jsonify({"status": "already processed"}), 200
-        
+
     tokens_to_add = 0
     if "Старт" in product_name or "900" in product_name: tokens_to_add = 900
     elif "Базовый" in product_name or "1800" in product_name: tokens_to_add = 1800
@@ -91,28 +92,29 @@ def tribute_webhook():
     elif "Профи" in product_name or "3600" in product_name: tokens_to_add = 3600
     elif "Максимум" in product_name or "4500" in product_name: tokens_to_add = 4500
     else: return jsonify({"status": "unknown product"}), 200
-    
+
     try:
         add_tokens(user_id, tokens_to_add)
         add_tribute_transaction(tx_id, user_id, product_name, tokens_to_add)
         logger.info(f"✅ Tribute: {user_id} оплатил {product_name}, начислено {tokens_to_add} токенов")
-        
-        import asyncio
+
         async def send_notify():
             try:
                 await bot.send_message(
-                    user_id, 
+                    user_id,
                     f"🎉 <b>Оплата прошла успешно!</b>\n\nВы купили: {product_name}\nНачислено: <b>+{tokens_to_add} токенов</b>\n\nПроверьте баланс: /balance"
                 )
             except Exception as e:
                 logger.warning(f"⚠️ Не удалось отправить уведомление {user_id}: {e}")
-        
-        loop = asyncio.get_event_loop()
-        loop.create_task(send_notify())
+
+        if _main_loop is not None:
+            asyncio.run_coroutine_threadsafe(send_notify(), _main_loop)
+        else:
+            logger.warning("⚠️ _main_loop не установлен — уведомление Tribute не отправлено")
     except Exception as e:
         logger.error(f"❌ Ошибка начисления: {e}")
         return jsonify({"error": "DB error"}), 500
-    
+
     return jsonify({"status": "ok"}), 200
 
 def run_flask():
@@ -140,17 +142,17 @@ async def subscription_worker():
         try:
             now = datetime.now()
             in_3_days = (now + timedelta(days=3)).isoformat()
-            
+
             with db_connection() as conn:
                 cursor = conn.cursor()
                 cursor.execute("SELECT user_id, plan, premium_until FROM users WHERE plan IN ('premium', 'premium_plus') AND premium_until > ? AND premium_until <= ?", (now.isoformat(), in_3_days))
-                
+
                 for row in cursor.fetchall():
                     user_id = row['user_id']
                     until = datetime.fromisoformat(row['premium_until'])
                     days_left = (until - now).days
                     plan_name = "Premium+" if row['plan'] == "premium_plus" else "Premium"
-                    
+
                     text = f"⚠️ <b>Подписка {plan_name} заканчивается!</b>\n\nОсталось дней: <b>{days_left}</b>\nНе забудь продлить, чтобы сохранить скидку и отсутствие водяных знаков!\n\nПродлить: /credits"
                     try:
                         await bot.send_message(user_id, text)
@@ -165,26 +167,26 @@ def smart_backup_worker():
     last_db_time = 0
     last_users_time = 0
     last_daily_date = None
-    
+
     while True:
         try:
             now = datetime.now()
             current_time = time.time()
-            
+
             db_freq = int(get_setting("backup_db_freq") or "0")
             users_freq = int(get_setting("backup_users_freq") or "0")
             daily_time_str = get_setting("backup_time") or "05:00"
-            
+
             if db_freq > 0 and (current_time - last_db_time) >= (db_freq * 60):
                 logger.info(f"⏳ Авто-бэкап БД")
                 GitHubBackup().backup_db(reason='по расписанию')
                 last_db_time = current_time
-                
+
             if users_freq > 0 and (current_time - last_users_time) >= (users_freq * 60):
                 logger.info(f"⏳ Авто-бэкап юзеров")
                 GitHubBackup().backup_users(reason='по расписанию')
                 last_users_time = current_time
-                
+
             try:
                 target_h, target_m = map(int, daily_time_str.split(":"))
                 if now.hour == target_h and now.minute == target_m and last_daily_date != now.date():
@@ -192,7 +194,7 @@ def smart_backup_worker():
                     GitHubBackup().backup_all(reason='ежедневный')
                     last_daily_date = now.date()
             except ValueError: pass
-                
+
             time.sleep(30)
         except Exception as e:
             logger.error(f"❌ Ошибка умного воркера: {e}")
@@ -200,6 +202,8 @@ def smart_backup_worker():
 
 async def main():
     logger.info("🚀 Запуск...")
+    global _main_loop
+    _main_loop = asyncio.get_running_loop()
     threading.Thread(target=run_flask, daemon=True).start()
 
     if not os.path.exists('data/repsolver.db'):

@@ -3,7 +3,10 @@ from aiogram.filters import Command
 from aiogram.types import InlineKeyboardMarkup, InlineKeyboardButton, BufferedInputFile
 from database.db import *
 from .. import helpers
-import os, secrets, logging
+import os, sys, secrets, logging
+
+BOT_VERSION = "1.0.0"
+BOT_BUILD = "2026-12-21"
 
 router = Router()
 logger = logging.getLogger(__name__)
@@ -27,8 +30,16 @@ def admin_kb():
          InlineKeyboardButton(text="💾 Бэкап", callback_data="a_backup")],
         [InlineKeyboardButton(text="🎫 Промокоды", callback_data="a_promocodes"),
          InlineKeyboardButton(text="📜 Логи", callback_data="a_logs")],
+        [InlineKeyboardButton(text="ℹ️ О боте", callback_data="a_about")],
         [InlineKeyboardButton(text="🔙 В меню", callback_data="back_to_main")]
     ])
+
+def _admin_header():
+    return (
+        "🛡️ <b>АДМИН-ПАНЕЛЬ</b>\n\n"
+        f"📦 Версия: <b>{BOT_VERSION}</b>\n"
+        f"🗓 Сборка: <code>{BOT_BUILD}</code>"
+    )
 
 async def safe_edit(callback, text, reply_markup=None):
     try:
@@ -42,7 +53,7 @@ async def safe_edit(callback, text, reply_markup=None):
 @router.message(Command("admin"))
 async def admin_cmd(message: types.Message):
     if is_admin(message.from_user.id):
-        await message.answer("🛡️ <b>АДМИН-ПАНЕЛЬ</b>", reply_markup=admin_kb())
+        await message.answer(_admin_header(), reply_markup=admin_kb())
     else:
         await message.answer("🔐 Введи: /admin_code &lt;код&gt;")
 
@@ -59,7 +70,21 @@ async def admin_code_cmd(message: types.Message):
 @router.callback_query(F.data == "admin_panel")
 async def admin_panel_cb(callback: types.CallbackQuery):
     if not is_admin(callback.from_user.id): return
-    await safe_edit(callback, "🛡️ <b>АДМИН-ПАНЕЛЬ</b>", admin_kb())
+    await safe_edit(callback, _admin_header(), admin_kb())
+    await helpers.safe_answer(callback)
+
+@router.callback_query(F.data == "a_about")
+async def a_about_cb(callback: types.CallbackQuery):
+    if not is_admin(callback.from_user.id): return
+    text = (
+        "ℹ️ <b>О боте</b>\n\n"
+        f"📦 Версия: <b>{BOT_VERSION}</b>\n"
+        f"🗓 Сборка: <code>{BOT_BUILD}</code>\n"
+        f"🐍 Python: <code>{sys.version.split()[0]}</code>\n"
+        f"🤖 aiogram: <code>3.31.0</code>\n"
+        f"🌐 Flask: <code>3.0.3</code>"
+    )
+    await safe_edit(callback, text, InlineKeyboardMarkup(inline_keyboard=[[back_btn()]]))
     await helpers.safe_answer(callback)
 
 @router.callback_query(F.data == "a_stats")
