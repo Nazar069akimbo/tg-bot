@@ -456,6 +456,7 @@ def migrate_db():
             ("week_start", "TEXT", None),
             ("daily_reset", "TEXT", None),
             ("is_soft_blocked", "INTEGER", "0"),
+            ("no_watermark", "INTEGER", "0"),
         ]:
             try:
                 if default:
