@@ -1,3 +1,4 @@
+import asyncio
 from aiogram import Router, types
 from aiogram.filters import Command
 from ai.client import smart_reply
@@ -43,12 +44,12 @@ async def search_command(message: types.Message):
 
     status = await message.answer(f"🔍 Ищу: {query}...")
 
-    result = search_duckduckgo(query)
+    result = await asyncio.to_thread(search_duckduckgo, query)
 
     if result:
         await status.edit_text(f"🔍 <b>Результат:</b>\n\n{result}")
     else:
         # Fallback — через ИИ
-        ai_result = smart_reply(message.from_user.id, f"Ответь на вопрос: {query}")
+        ai_result = await asyncio.to_thread(smart_reply, message.from_user.id, f"Ответь на вопрос: {query}")
         answer = ai_result.get("reply", "Не смог найти.")
         await status.edit_text(f"🔍 <b>Ответ:</b>\n\n{answer}")

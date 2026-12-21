@@ -78,11 +78,7 @@ async def handle_text(message: types.Message):
     if not text or text.startswith("/"):
         return
 
-    # Умный бэкап при любой активности
-    try:
-        from backup import trigger_smart_backup
-        trigger_smart_backup()
-    except: pass
+    # Умный бэкап отключён (см. smart_backup_worker по расписанию)
 
     # 1. Проверка блокировок
     user = get_user(user_id)
@@ -261,7 +257,7 @@ async def process_text(message: types.Message, user_id: int, text: str, state: d
     reminder_state = state if state.get("state") == "waiting_reminder_clarification" else None
     result = None
     try:
-        result = smart_reply(user_id, text, reminder_state=reminder_state)
+        result = await asyncio.to_thread(smart_reply, user_id, text, reminder_state)
     except Exception as e:
         logger.error(f"❌ smart_reply [{user_id}]: {e}", exc_info=True)
 
@@ -373,7 +369,7 @@ async def process_text(message: types.Message, user_id: int, text: str, state: d
         return
     if action == "search_web":
         search_status = await message.answer("🔍 Ищу...")
-        answer = search_web(result.get("query", text))
+        answer = await asyncio.to_thread(search_web, result.get("query", text))
         await search_status.edit_text(f"🔍 {answer}")
         return
     if action == "remember":

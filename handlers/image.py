@@ -1,3 +1,4 @@
+import asyncio
 from aiogram import Router, types, F
 from aiogram.types import BufferedInputFile, InlineKeyboardMarkup, InlineKeyboardButton
 from database.db import *
@@ -18,11 +19,7 @@ async def generate_image(message: types.Message, prompt=None, user_id: int = Non
     if not prompt:
         prompt = message.text
 
-    # Умный бэкап при генерации
-    try:
-        from backup import trigger_smart_backup
-        trigger_smart_backup()
-    except: pass
+    # Умный бэкап отключён (см. smart_backup_worker по расписанию)
 
     ask_model = get_setting(f"ask_image_model_{user_id}") != "no"
 
@@ -62,7 +59,7 @@ async def generate_image(message: types.Message, prompt=None, user_id: int = Non
     status_msg = await message.answer("🎨 Рисую картинку...")
 
     try:
-        prompt_resp = requests.post(
+        prompt_resp = await asyncio.to_thread(requests.post,
             "https://openai.bothub.chat/v1/chat/completions",
             headers={"Authorization": f"Bearer {API_KEY}"},
             json={
@@ -80,7 +77,7 @@ async def generate_image(message: types.Message, prompt=None, user_id: int = Non
             try: enhanced = prompt_resp.json()['choices'][0]['message']['content'].strip('"')
             except: enhanced = prompt
 
-        img_resp = requests.post(
+        img_resp = await asyncio.to_thread(requests.post,
             "https://bothub.chat/api/v2/replicate/v1/images/generations",
             headers={"Authorization": f"Bearer {API_KEY}"},
             json={
@@ -98,7 +95,7 @@ async def generate_image(message: types.Message, prompt=None, user_id: int = Non
             if isinstance(img_url, list): img_url = img_url[0]
             if img_url:
                 try:
-                    img_response = requests.get(img_url, timeout=30)
+                    img_response = await asyncio.to_thread(requests.get, img_url, timeout=30)
                     if img_response.status_code == 200 and len(img_response.content) > 1000:
                         img_data = img_response.content
                 except Exception as e: logger.error(f"❌ [{user_id}] Скачивание: {e}")

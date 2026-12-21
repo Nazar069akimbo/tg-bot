@@ -1,3 +1,4 @@
+import asyncio
 from aiogram import Router, types, F
 from database.db import *
 from ai.client import smart_reply
@@ -30,7 +31,7 @@ async def handle_file(message: types.Message):
             await status.edit_text("❌ Не удалось извлечь текст")
             return
 
-        result = smart_reply(user_id, f"Проанализируй текст и дай краткое резюме:\n\n{text[:3000]}")
+        result = await asyncio.to_thread(smart_reply, user_id, f"Проанализируй текст и дай краткое резюме:\n\n{text[:3000]}")
         answer = result.get("reply", "Не смог проанализировать.")
         await status.edit_text(f"📊 Анализ файла:\n\n{answer}")
 

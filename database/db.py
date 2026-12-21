@@ -387,6 +387,9 @@ def init_db():
             ('free_output_words', '50'),
             ('premium_input_chars', '3000'),
             ('premium_output_words', '300'),
+            ('backup_db_freq', '60'),
+            ('backup_users_freq', '60'),
+            ('backup_time', '05:00'),
         ]
         for key, value in default_settings:
             cursor.execute("INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)", (key, value))
