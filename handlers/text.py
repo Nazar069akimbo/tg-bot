@@ -81,7 +81,7 @@ async def handle_text(message: types.Message):
     # Умный бэкап отключён (см. smart_backup_worker по расписанию)
 
     # 1. Проверка блокировок
-    user = get_user(user_id)
+    user = await asyncio.to_thread(get_user, user_id)
     if user:
         u_dict = dict(user)
         if u_dict.get("is_blocked"):
@@ -222,12 +222,12 @@ async def handle_text(message: types.Message):
         return
 
     # 7. ВЫБОР МОДЕЛИ
-    ask_model = get_setting(f"ask_model_{user_id}") != "no"
+    ask_model = (await asyncio.to_thread(get_setting, f"ask_model_{user_id}")) != "no"
 
     if ask_model:
-        user = get_user(user_id)
+        user = await asyncio.to_thread(get_user, user_id)
         plan = dict(user).get("plan", "basic") if user else "basic"
-        balance = get_tokens(user_id)
+        balance = await asyncio.to_thread(get_tokens, user_id)
         current_model = get_model_setting("text_chat") or "gpt-4.1-nano"
 
         await message.answer(
@@ -268,14 +268,14 @@ async def process_text(message: types.Message, user_id: int, text: str, state: d
         await message.answer("😔 Не смог ответить. Токены не списаны. Попробуй ещё раз.")
         return
 
-    if not spend_tokens(user_id, cost):
+    if not await asyncio.to_thread(spend_tokens, user_id, cost):
         await message.answer("❌ Не удалось списать токены. Попробуй ещё раз.")
         return
 
     try:
         from database.db import log_model_usage, increment_counter
-        log_model_usage(user_id, current_model, cost)
-        increment_counter(user_id, "texts_total")
+        await asyncio.to_thread(log_model_usage, user_id, current_model, cost)
+        await asyncio.to_thread(increment_counter, user_id, "texts_total")
     except: pass
 
     action = result.get("action", "reply")

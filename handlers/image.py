@@ -21,13 +21,13 @@ async def generate_image(message: types.Message, prompt=None, user_id: int = Non
 
     # Умный бэкап отключён (см. smart_backup_worker по расписанию)
 
-    ask_model = get_setting(f"ask_image_model_{user_id}") != "no"
+    ask_model = (await asyncio.to_thread(get_setting, f"ask_image_model_{user_id}")) != "no"
 
     if ask_model:
-        user = get_user(user_id)
+        user = await asyncio.to_thread(get_user, user_id)
         plan = dict(user).get("plan", "basic") if user else "basic"
-        balance = get_tokens(user_id)
-        current_model = get_model_setting("image_generate") or "flux-schnell"
+        balance = await asyncio.to_thread(get_tokens, user_id)
+        current_model = (await asyncio.to_thread(get_model_setting, "image_generate")) or "flux-schnell"
 
         await message.answer(
             f"🎨 Выбери модель:",
@@ -36,7 +36,7 @@ async def generate_image(message: types.Message, prompt=None, user_id: int = Non
         helpers.user_pages[user_id] = {"state": "waiting_image_model", "pending_prompt": prompt}
         return
 
-    current_model = get_model_setting("image_generate") or "flux-schnell"
+    current_model = (await asyncio.to_thread(get_model_setting, "image_generate")) or "flux-schnell"
     image_cost = helpers.MODEL_COSTS.get(current_model, 10)
 
     if not helpers.can_use_model(user_id, current_model):
@@ -47,11 +47,11 @@ async def generate_image(message: types.Message, prompt=None, user_id: int = Non
     if balance < image_cost:
         await message.answer(f"❌ Не хватает токенов: нужно <b>{image_cost}</b>, у тебя <b>{balance}</b>.\n\n💎 Пополни: /credits")
         return
-    spend_tokens(user_id, image_cost)
+    await asyncio.to_thread(spend_tokens, user_id, image_cost)
 
     try:
         from database.db import log_model_usage
-        log_model_usage(user_id, current_model, image_cost)
+        await asyncio.to_thread(log_model_usage, user_id, current_model, image_cost)
     except: pass
 
     if not API_KEY: return await message.answer("❌ API ключ не настроен")
@@ -118,7 +118,7 @@ async def generate_image(message: types.Message, prompt=None, user_id: int = Non
             img = Image.open(BytesIO(img_data)).convert("RGBA")
             draw = ImageDraw.Draw(img)
             
-            no_wm = has_no_watermark(user_id)
+            no_wm = await asyncio.to_thread(has_no_watermark, user_id)
             
             if no_wm:
                 font_size = 10
@@ -140,7 +140,7 @@ async def generate_image(message: types.Message, prompt=None, user_id: int = Non
 
         image_id = None
         try:
-            image_id, session_id = save_image_to_history(user_id=user_id, prompt=prompt, enhanced_prompt=enhanced, model=current_model, image_data=img_data)
+            image_id, session_id = await asyncio.to_thread(save_image_to_history, user_id=user_id, prompt=prompt, enhanced_prompt=enhanced, model=current_model, image_data=img_data)
             try:
                 from utils.user_storage import save_user_image, update_meta
                 save_user_image(user_id, image_id, img_data)
@@ -150,11 +150,11 @@ async def generate_image(message: types.Message, prompt=None, user_id: int = Non
 
         try:
             from database.db import increment_counter
-            increment_counter(user_id, "images_total")
+            await asyncio.to_thread(increment_counter, user_id, "images_total")
         except: pass
 
         keyboard_rows = []
-        if not has_no_watermark(user_id):
+        if not await asyncio.to_thread(has_no_watermark, user_id):
             keyboard_rows.append([InlineKeyboardButton(text="✨ Убрать водяной знак (10 токенов)", callback_data="buy_no_watermark")])
             keyboard_rows.append([InlineKeyboardButton(text="💎 Купить Premium (без знака)", callback_data="subscription")])
         keyboard_rows.append([InlineKeyboardButton(text="🔙 В меню", callback_data="back_to_main")])
@@ -189,8 +189,8 @@ async def buy_no_watermark_cb(callback: types.CallbackQuery):
         await helpers.safe_answer(callback, "❌ Не хватает токенов (нужно 10).", show_alert=True)
         return
         
-    spend_tokens(user_id, 10)
-    buy_no_watermark(user_id)
+    await asyncio.to_thread(spend_tokens, user_id, 10)
+    await asyncio.to_thread(buy_no_watermark, user_id)
     await helpers.safe_answer(callback, "✅ Водяной знак убран навсегда!", show_alert=True)
 
 @router.callback_query(F.data == "back_to_main")
