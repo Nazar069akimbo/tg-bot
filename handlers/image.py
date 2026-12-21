@@ -3,7 +3,7 @@ from aiogram import Router, types, F
 from aiogram.types import BufferedInputFile, InlineKeyboardMarkup, InlineKeyboardButton
 from database.db import *
 from . import helpers
-import logging, requests, os
+import logging, requests, os, base64
 from io import BytesIO
 from PIL import Image, ImageDraw, ImageFont
 
@@ -136,7 +136,7 @@ async def generate_image(message: types.Message, prompt=None, user_id: int = Non
 
         image_id = None
         try:
-            image_id, session_id = await asyncio.to_thread(save_image_to_history, user_id=user_id, prompt=prompt, enhanced_prompt=enhanced, model=current_model, image_data=img_data)
+            image_id, session_id = await asyncio.to_thread(save_image_to_history, user_id=user_id, prompt=prompt, enhanced_prompt=enhanced, model=current_model, image_data=img_data, image_data_clean=base64.b64encode(clean_data).decode("utf-8"))
             try:
                 from utils.user_storage import save_user_image, update_meta
                 save_user_image(user_id, image_id, img_data)
@@ -187,6 +187,13 @@ async def buy_no_watermark_cb(callback: types.CallbackQuery):
         
     await asyncio.to_thread(spend_tokens, user_id, 10)
     await asyncio.to_thread(buy_no_watermark, user_id)
+    from database.db import get_last_clean_image
+    clean = await asyncio.to_thread(get_last_clean_image, user_id)
+    if clean:
+        await callback.message.answer_photo(
+            BufferedInputFile(file=clean, filename="image_clean.png"),
+            caption="✅ Водяной знак убран! Вот твоя картинка без знака."
+        )
     await helpers.safe_answer(callback, "✅ Водяной знак убран навсегда!", show_alert=True)
 
 @router.callback_query(F.data == "back_to_main")

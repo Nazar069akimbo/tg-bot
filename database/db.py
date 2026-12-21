@@ -465,6 +465,12 @@ def migrate_db():
                     cursor.execute(f"ALTER TABLE users ADD COLUMN {col} {typ}")
             except Exception:
                 pass
+        # === МИГРАЦИЯ image_data_clean ===
+        try:
+            cursor.execute("ALTER TABLE images_history ADD COLUMN image_data_clean TEXT")
+        except Exception:
+            pass
+
         # === НОВАЯ МИГРАЦИЯ ДЛЯ ТАРИФОВ ===
         try:
             cursor.execute("ALTER TABLE tariffs ADD COLUMN tribute_link TEXT DEFAULT ''")
@@ -666,9 +672,9 @@ def activate_trial(conn, cursor, user_id):
     cursor.execute("UPDATE users SET trial_start = ?, trial_active = 1, tokens = tokens + 30 WHERE user_id = ?", (datetime.now().isoformat(), user_id))
 
 @db_operation
-def save_image_to_history(conn, cursor, user_id, prompt, enhanced_prompt, model, image_data):
+def save_image_to_history(conn, cursor, user_id, prompt, enhanced_prompt, model, image_data, image_data_clean=None):
     session_id = secrets.token_hex(8)
-    cursor.execute("INSERT INTO images_history (user_id, prompt, enhanced_prompt, model, image_data, session_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)", (user_id, prompt, enhanced_prompt, model, image_data, session_id, datetime.now().isoformat()))
+    cursor.execute("INSERT INTO images_history (user_id, prompt, enhanced_prompt, model, image_data, image_data_clean, session_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)", (user_id, prompt, enhanced_prompt, model, image_data, image_data_clean, session_id, datetime.now().isoformat()))
     return cursor.lastrowid, session_id
 
 @db_operation
@@ -1179,3 +1185,20 @@ def has_no_watermark(conn, cursor, user_id):
 def buy_no_watermark(conn, cursor, user_id):
     cursor.execute("UPDATE users SET no_watermark = 1 WHERE user_id = ?", (user_id,))
     _schedule_db_backup()
+
+
+@db_read
+def get_last_clean_image(conn, cursor, user_id):
+    cursor.execute("""
+        SELECT image_data_clean FROM images_history
+        WHERE user_id = ? AND image_data_clean IS NOT NULL
+        ORDER BY id DESC LIMIT 1
+    """, (user_id,))
+    row = cursor.fetchone()
+    if not row or not row[0]:
+        return None
+    try:
+        import base64
+        return base64.b64decode(row[0])
+    except Exception:
+        return None
