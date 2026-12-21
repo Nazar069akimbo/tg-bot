@@ -27,7 +27,6 @@ async def balance_cmd(message: types.Message, user_id: int = None):
             f"💰 <b>Баланс</b>\n\n"
             f"🪙 Токенов: <b>0</b>\n"
             f"💳 Тариф: {plan_name}\n\n"
-            f"💎 Купи токены, чтобы пользоваться ботом: /credits"
         )
 
     await message.answer(text, reply_markup=helpers.main_menu())

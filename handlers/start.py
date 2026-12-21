@@ -69,7 +69,7 @@ async def start_cmd(message: types.Message):
     if tokens > 0:
         balance_line = f"🪙 Токенов: <b>{tokens}</b>"
     else:
-        balance_line = "🪙 Токенов: <b>0</b>\n💎 Купи токены: /credits"
+        balance_line = "🪙 Токенов: <b>0</b>"
 
     text = (
         f"✨ <b>Vertex AI</b>\n\n"
