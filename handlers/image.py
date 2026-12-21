@@ -113,6 +113,7 @@ async def generate_image(message: types.Message, prompt=None, user_id: int = Non
             await status_msg.edit_text(f"❌ Ошибка генерации ({img_resp.status_code})\n\nМодель: {current_model}\nОтвет: {err_text}")
             return
 
+        clean_data = img_data
         # Водяной знак (проверяем no_watermark)
         no_wm = await asyncio.to_thread(has_no_watermark, user_id)
         if not no_wm:
