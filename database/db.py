@@ -58,12 +58,20 @@ def _db_worker():
             conn = None
 
 
+_DB_WORKERS = 3
+_db_threads = []
+
+
 def _ensure_db_thread():
-    global _db_thread
-    if _db_thread is None or not _db_thread.is_alive():
-        _db_thread = threading.Thread(target=_db_worker, daemon=True)
-        _db_thread.start()
-        print("✅ Поток БД запущен")
+    global _db_threads
+    # Убираем мёртвые
+    _db_threads = [t for t in _db_threads if t.is_alive()]
+    # Добиваем до _DB_WORKERS
+    while len(_db_threads) < _DB_WORKERS:
+        t = threading.Thread(target=_db_worker, daemon=True)
+        t.start()
+        _db_threads.append(t)
+        print(f"✅ Поток БД запущен (всего {len(_db_threads)}/{_DB_WORKERS})")
 
 
 def _execute_db(func, *args, **kwargs):
@@ -74,9 +82,9 @@ def _execute_db(func, *args, **kwargs):
     try:
         if not error_queue.empty():
             raise error_queue.get(timeout=1)
-        return result_queue.get(timeout=30)
+        return result_queue.get(timeout=60)
     except queue.Empty:
-        raise TimeoutError("Запрос к БД не выполнен за 30 секунд")
+        raise TimeoutError("Запрос к БД не выполнен за 60 секунд")
     except Exception as e:
         raise e
 
@@ -84,6 +92,15 @@ def _execute_db(func, *args, **kwargs):
 def db_operation(func):
     def wrapper(*args, **kwargs):
         return _execute_db(func, *args, **kwargs)
+    return wrapper
+
+
+def db_read(func):
+    """Чтение — напрямую через db_connection(), без очереди."""
+    def wrapper(*args, **kwargs):
+        with db_connection() as conn:
+            cursor = conn.cursor()
+            return func(conn, cursor, *args, **kwargs)
     return wrapper
 
 
@@ -544,7 +561,7 @@ def restore_from_user_folders():
     return restored
 
 
-@db_operation
+@db_read
 def get_user(conn, cursor, user_id):
     cursor.execute("SELECT * FROM users WHERE user_id = ?", (user_id,))
     return cursor.fetchone()
@@ -567,7 +584,7 @@ def force_create_user(user_id, username=None):
     except Exception:
         return None
 
-@db_operation
+@db_read
 def get_tokens(conn, cursor, user_id):
     cursor.execute("SELECT tokens FROM users WHERE user_id = ?", (user_id,))
     row = cursor.fetchone()
@@ -664,7 +681,7 @@ def add_referral(conn, cursor, referrer_id, referred_id):
     cursor.execute("UPDATE users SET tokens = tokens + 20 WHERE user_id = ?", (referrer_id,))
     return True, "✅ +20 токенов!"
 
-@db_operation
+@db_read
 def get_referral_count(conn, cursor, user_id):
     cursor.execute("SELECT COUNT(*) FROM referrals WHERE referrer_id = ?", (user_id,))
     return cursor.fetchone()[0] or 0
@@ -684,7 +701,7 @@ def use_promocode(conn, cursor, code, user_id):
     if promo['bonus_tokens'] > 0: cursor.execute("UPDATE users SET tokens = tokens + ? WHERE user_id = ?", (promo['bonus_tokens'], user_id))
     return True, f"✅ +{promo['bonus_tokens']} токенов!"
 
-@db_operation
+@db_read
 def get_promocodes_list(conn, cursor):
     cursor.execute("SELECT * FROM promocodes ORDER BY created_at DESC")
     return [dict(r) for r in cursor.fetchall()]
@@ -694,7 +711,7 @@ def create_promocode(conn, cursor, code, bonus_tokens, max_uses=100, days=30):
     expires = (datetime.now() + timedelta(days=days)).isoformat()
     cursor.execute("INSERT INTO promocodes (code, bonus_tokens, max_uses, created_at, expires_at) VALUES (?, ?, ?, ?, ?)", (code.strip().upper(), bonus_tokens, max_uses, datetime.now().isoformat(), expires))
 
-@db_operation
+@db_read
 def get_all_active_user_ids(conn, cursor):
     cursor.execute("SELECT user_id FROM users WHERE is_blocked = 0")
     return [r[0] for r in cursor.fetchall()]
@@ -709,19 +726,19 @@ def complete_payment(conn, cursor, payload):
     cursor.execute("SELECT user_id, stars_amount, plan FROM payments WHERE telegram_payload = ?", (payload,))
     return cursor.fetchone()
 
-@db_operation
+@db_read
 def get_payments_summary(conn, cursor, days=30):
     since = (datetime.now() - timedelta(days=days)).isoformat()
     cursor.execute("SELECT COALESCE(SUM(stars_amount), 0), COUNT(*) FROM payments WHERE status = 'completed' AND timestamp >= ?", (since,))
     row = cursor.fetchone()
     return row[0] or 0, row[1] or 0
 
-@db_operation
+@db_read
 def get_payments_list(conn, cursor, limit=20):
     cursor.execute("SELECT p.*, u.username FROM payments p LEFT JOIN users u ON u.user_id = p.user_id WHERE p.status = 'completed' ORDER BY p.timestamp DESC LIMIT ?", (limit,))
     return [dict(r) for r in cursor.fetchall()]
 
-@db_operation
+@db_read
 def is_admin(conn, cursor, user_id):
     cursor.execute("SELECT user_id FROM admins WHERE user_id = ?", (user_id,))
     return cursor.fetchone() is not None
@@ -776,7 +793,7 @@ def unsoft_block_user(conn, cursor, user_id):
         save_profile(user_id, profile)
     except Exception: pass
 
-@db_operation
+@db_read
 def get_stats(conn, cursor):
     cursor.execute("SELECT COUNT(*) FROM users")
     total = cursor.fetchone()[0] or 0
@@ -786,7 +803,7 @@ def get_stats(conn, cursor):
     premium_users = cursor.fetchone()[0] or 0
     return total, total_tokens, premium_users
 
-@db_operation
+@db_read
 def get_expiring_subscriptions(conn, cursor):
     now = datetime.now()
     in_4_days = (now + timedelta(days=4)).isoformat()
@@ -797,7 +814,7 @@ def get_expiring_subscriptions(conn, cursor):
 def mark_subscription_notified(conn, cursor, user_id):
     cursor.execute("INSERT OR REPLACE INTO subscription_notifications (user_id, last_notified) VALUES (?, ?)", (user_id, datetime.now().date().isoformat()))
 
-@db_operation
+@db_read
 def was_subscription_notified_today(conn, cursor, user_id):
     cursor.execute("SELECT last_notified FROM subscription_notifications WHERE user_id = ?", (user_id,))
     row = cursor.fetchone()
@@ -811,7 +828,7 @@ def add_reminder(conn, cursor, user_id, text, time_str):
     except Exception: pass
     cursor.execute("INSERT INTO reminders (user_id, text, time, created_at) VALUES (?, ?, ?, ?)", (user_id, text, time_str, datetime.now().isoformat()))
 
-@db_operation
+@db_read
 def get_user_reminders(conn, cursor, user_id):
     cursor.execute("SELECT * FROM reminders WHERE user_id = ? AND sent = 0 ORDER BY time ASC", (user_id,))
     result = []
@@ -834,7 +851,7 @@ def delete_reminder_by_text(conn, cursor, user_id, text):
 def delete_all_reminders(conn, cursor, user_id):
     cursor.execute("DELETE FROM reminders WHERE user_id = ?", (user_id,))
 
-@db_operation
+@db_read
 def get_setting(conn, cursor, key):
     cursor.execute("SELECT value FROM settings WHERE key = ?", (key,))
     row = cursor.fetchone()
@@ -844,7 +861,7 @@ def get_setting(conn, cursor, key):
 def set_setting(conn, cursor, key, value):
     cursor.execute("INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)", (key, value))
 
-@db_operation
+@db_read
 def get_model_setting(conn, cursor, task):
     cursor.execute("SELECT model FROM model_settings WHERE task = ?", (task,))
     row = cursor.fetchone()
@@ -854,18 +871,18 @@ def get_model_setting(conn, cursor, task):
 def set_model_setting(conn, cursor, task, model):
     cursor.execute("INSERT OR REPLACE INTO model_settings (task, model, updated_at) VALUES (?, ?, ?)", (task, model, datetime.now().isoformat()))
 
-@db_operation
+@db_read
 def get_all_model_settings(conn, cursor):
     cursor.execute("SELECT task, model FROM model_settings")
     return {row[0]: row[1] for row in cursor.fetchall()}
 
-@db_operation
+@db_read
 def get_tariffs(conn, cursor, kind=None):
     if kind: cursor.execute("SELECT * FROM tariffs WHERE active = 1 AND kind = ? ORDER BY sort_order", (kind,))
     else: cursor.execute("SELECT * FROM tariffs WHERE active = 1 ORDER BY kind, sort_order")
     return [dict(r) for r in cursor.fetchall()]
 
-@db_operation
+@db_read
 def get_all_tariffs(conn, cursor, kind=None):
     if kind: cursor.execute("SELECT * FROM tariffs WHERE kind = ? ORDER BY sort_order", (kind,))
     else: cursor.execute("SELECT * FROM tariffs ORDER BY kind, sort_order")
@@ -886,13 +903,13 @@ def update_tariff(conn, cursor, tariff_id, **fields):
 def delete_tariff(conn, cursor, tariff_id):
     cursor.execute("DELETE FROM tariffs WHERE id = ?", (tariff_id,))
 
-@db_operation
+@db_read
 def get_tariff(conn, cursor, tariff_id):
     cursor.execute("SELECT * FROM tariffs WHERE id = ?", (tariff_id,))
     row = cursor.fetchone()
     return dict(row) if row else None
 
-@db_operation
+@db_read
 def search_users(conn, cursor, query=None, filter_type=None, limit=50):
     sql = "SELECT user_id, username, tokens, plan, joined, is_blocked, is_soft_blocked FROM users WHERE 1=1"
     params = []
@@ -909,17 +926,17 @@ def search_users(conn, cursor, query=None, filter_type=None, limit=50):
     cursor.execute(sql, params)
     return [dict(r) for r in cursor.fetchall()]
 
-@db_operation
+@db_read
 def get_users_count(conn, cursor):
     cursor.execute("SELECT COUNT(*) FROM users")
     return cursor.fetchone()[0] or 0
 
-@db_operation
+@db_read
 def get_users_count_today(conn, cursor):
     cursor.execute("SELECT COUNT(*) FROM users WHERE joined > datetime('now', '-1 day')")
     return cursor.fetchone()[0] or 0
 
-@db_operation
+@db_read
 def get_users_count_week(conn, cursor):
     cursor.execute("SELECT COUNT(*) FROM users WHERE joined > datetime('now', '-7 days')")
     return cursor.fetchone()[0] or 0
@@ -937,13 +954,13 @@ def add_support_message(conn, cursor, ticket_id, sender, text):
     cursor.execute("INSERT INTO support_messages (ticket_id, sender, text, created_at) VALUES (?, ?, ?, ?)", (ticket_id, sender, text, datetime.now().isoformat()))
     cursor.execute("UPDATE support_tickets SET updated_at = ? WHERE id = ?", (datetime.now().isoformat(), ticket_id))
 
-@db_operation
+@db_read
 def get_support_tickets(conn, cursor, status=None, limit=30):
     if status: cursor.execute("SELECT * FROM support_tickets WHERE status = ? ORDER BY updated_at DESC LIMIT ?", (status, limit))
     else: cursor.execute("SELECT * FROM support_tickets ORDER BY updated_at DESC LIMIT ?", (limit,))
     return [dict(r) for r in cursor.fetchall()]
 
-@db_operation
+@db_read
 def get_ticket_messages(conn, cursor, ticket_id, limit=100):
     cursor.execute("SELECT * FROM support_messages WHERE ticket_id = ? ORDER BY id ASC LIMIT ?", (ticket_id, limit))
     return [dict(r) for r in cursor.fetchall()]
@@ -956,13 +973,13 @@ def close_ticket(conn, cursor, ticket_id):
 def reopen_ticket(conn, cursor, ticket_id):
     cursor.execute("UPDATE support_tickets SET status = 'open', updated_at = ? WHERE id = ?", (datetime.now().isoformat(), ticket_id))
 
-@db_operation
+@db_read
 def get_user_ticket(conn, cursor, user_id):
     cursor.execute("SELECT * FROM support_tickets WHERE user_id = ? AND status = 'open' ORDER BY id DESC LIMIT 1", (user_id,))
     row = cursor.fetchone()
     return dict(row) if row else None
 
-@db_operation
+@db_read
 def get_ticket(conn, cursor, ticket_id):
     cursor.execute("SELECT * FROM support_tickets WHERE id = ?", (ticket_id,))
     row = cursor.fetchone()
@@ -978,13 +995,13 @@ def delete_support_ticket(conn, cursor, ticket_id):
 def save_ticket_rating(conn, cursor, ticket_id, user_id, rating, comment=None):
     cursor.execute("INSERT INTO ticket_ratings (ticket_id, user_id, rating, comment, created_at) VALUES (?, ?, ?, ?, ?)", (ticket_id, user_id, rating, comment, datetime.now().isoformat()))
 
-@db_operation
+@db_read
 def get_ticket_rating(conn, cursor, ticket_id):
     cursor.execute("SELECT * FROM ticket_ratings WHERE ticket_id = ? ORDER BY id DESC LIMIT 1", (ticket_id,))
     row = cursor.fetchone()
     return dict(row) if row else None
 
-@db_operation
+@db_read
 def get_avg_rating(conn, cursor):
     cursor.execute("SELECT AVG(rating), COUNT(*) FROM ticket_ratings")
     row = cursor.fetchone()
@@ -994,17 +1011,17 @@ def get_avg_rating(conn, cursor):
 def add_warning(conn, cursor, user_id, reason, admin_id):
     cursor.execute("INSERT INTO warnings (user_id, reason, admin_id, created_at) VALUES (?, ?, ?, ?)", (user_id, reason, admin_id, datetime.now().isoformat()))
 
-@db_operation
+@db_read
 def get_warnings_count(conn, cursor, user_id):
     cursor.execute("SELECT COUNT(*) FROM warnings WHERE user_id = ?", (user_id,))
     return cursor.fetchone()[0] or 0
 
-@db_operation
+@db_read
 def get_warned_users(conn, cursor, limit=50):
     cursor.execute("SELECT user_id, COUNT(*) as cnt, MAX(created_at) as last_date FROM warnings GROUP BY user_id ORDER BY cnt DESC, last_date DESC LIMIT ?", (limit,))
     return [dict(r) for r in cursor.fetchall()]
 
-@db_operation
+@db_read
 def get_all_warnings(conn, cursor, limit=100):
     cursor.execute("SELECT * FROM warnings ORDER BY id DESC LIMIT ?", (limit,))
     return [dict(r) for r in cursor.fetchall()]
@@ -1034,7 +1051,7 @@ def claim_daily_bonus(conn, cursor, user_id):
     except Exception: pass
     return True, amount, streak, False
 
-@db_operation
+@db_read
 def get_streak_info(conn, cursor, user_id):
     today = datetime.now().date().isoformat()
     cursor.execute("SELECT streak, claim_date FROM daily_bonus_claims WHERE user_id = ? ORDER BY claim_date DESC LIMIT 1", (user_id,))
@@ -1060,7 +1077,7 @@ def check_and_unlock_achievements(conn, cursor, user_id):
             unlocked.append(code)
     return unlocked
 
-@db_operation
+@db_read
 def get_achievements(conn, cursor, user_id):
     cursor.execute("SELECT code, unlocked_at FROM achievements WHERE user_id = ?", (user_id,))
     return {r[0]: r[1] for r in cursor.fetchall()}
@@ -1077,13 +1094,13 @@ def increment_counter(conn, cursor, user_id, field):
 def log_model_usage(conn, cursor, user_id, model, cost=0):
     cursor.execute("INSERT INTO usage_stats (user_id, model, cost, used_at) VALUES (?, ?, ?, ?)", (user_id, model, cost, datetime.now().isoformat()))
 
-@db_operation
+@db_read
 def get_model_usage(conn, cursor, days=30, limit=20):
     since = (datetime.now() - timedelta(days=days)).isoformat()
     cursor.execute("SELECT model, COUNT(*) as cnt, SUM(cost) as total_cost FROM usage_stats WHERE used_at >= ? GROUP BY model ORDER BY cnt DESC LIMIT ?", (since, limit))
     return [dict(r) for r in cursor.fetchall()]
 
-@db_operation
+@db_read
 def get_model_usage_total(conn, cursor, days=30):
     since = (datetime.now() - timedelta(days=days)).isoformat()
     cursor.execute("SELECT COUNT(*) FROM usage_stats WHERE used_at >= ?", (since,))
@@ -1148,7 +1165,7 @@ def add_tribute_transaction(conn, cursor, tx_id, user_id, product_name, tokens_a
     _schedule_db_backup()
 
 
-@db_operation
+@db_read
 def has_no_watermark(conn, cursor, user_id):
     cursor.execute("SELECT no_watermark, plan FROM users WHERE user_id = ?", (user_id,))
     row = cursor.fetchone()
