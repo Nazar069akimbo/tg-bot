@@ -114,29 +114,25 @@ async def generate_image(message: types.Message, prompt=None, user_id: int = Non
             return
 
         # Водяной знак (проверяем no_watermark)
-        try:
-            img = Image.open(BytesIO(img_data)).convert("RGBA")
-            draw = ImageDraw.Draw(img)
-            
-            no_wm = await asyncio.to_thread(has_no_watermark, user_id)
-            
-            if no_wm:
-                font_size = 10
-                text_wm = "Vertex"
-            else:
+        no_wm = await asyncio.to_thread(has_no_watermark, user_id)
+        if not no_wm:
+            try:
+                img = Image.open(BytesIO(img_data)).convert("RGBA")
+                draw = ImageDraw.Draw(img)
+                
                 font_size = 40
                 text_wm = "Vertex (Купи Premium)"
 
-            try: font = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", font_size)
-            except: font = ImageFont.load_default()
+                try: font = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", font_size)
+                except: font = ImageFont.load_default()
+                    
+                draw.text((10, 10), text_wm, font=font, fill=(255, 255, 255, 200))
                 
-            draw.text((10, 10), text_wm, font=font, fill=(255, 255, 255, 200))
-            
-            output = BytesIO()
-            img.convert("RGB").save(output, format='PNG')
-            output.seek(0)
-            img_data = output.getvalue()
-        except Exception as e: logger.warning(f"⚠️ [{user_id}] Водяной знак: {e}")
+                output = BytesIO()
+                img.convert("RGB").save(output, format='PNG')
+                output.seek(0)
+                img_data = output.getvalue()
+            except Exception as e: logger.warning(f"⚠️ [{user_id}] Водяной знак: {e}")
 
         image_id = None
         try:
