@@ -312,7 +312,15 @@ async def process_text(message: types.Message, user_id: int, text: str, state: d
         return
 
     if action == "reply":
-        await message.answer(result.get("reply", "Не понял."))
+        reply_text = result.get("reply", "Не понял.")
+        # Пост-обработка: вырезать рекламу цен/токенов
+        import re as _re
+        if _re.search(r'(токен|₽|руб|тариф|пакет|подписк|Premium|премиум)', reply_text, _re.IGNORECASE):
+            # заменить на нейтральное
+            reply_text = _re.sub(r'[^.!?]*?(токен|₽|руб|тариф|пакет|подписк|Premium|премиум)[^.!?]*?[.!?]?', '', reply_text, flags=_re.IGNORECASE).strip()
+            if not reply_text:
+                reply_text = "Готово! Если нужны цены — /prices"
+        await message.answer(reply_text)
         if reminder_state: helpers.user_pages.pop(user_id, None)
         try:
             from .bonus import notify_achievements
