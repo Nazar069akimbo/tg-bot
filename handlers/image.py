@@ -187,15 +187,17 @@ async def buy_no_watermark_cb(callback: types.CallbackQuery):
         return
         
     await asyncio.to_thread(spend_tokens, user_id, 10)
-    await asyncio.to_thread(buy_no_watermark, user_id)
     from database.db import get_last_clean_image
     clean = await asyncio.to_thread(get_last_clean_image, user_id)
     if clean:
         await callback.message.answer_photo(
             BufferedInputFile(file=clean, filename="image_clean.png"),
-            caption="✅ Водяной знак убран! Вот твоя картинка без знака."
+            caption="✅ Вот твоя картинка без водяного знака!"
         )
-    await helpers.safe_answer(callback, "✅ Водяной знак убран навсегда!", show_alert=True)
+    else:
+        await helpers.safe_answer(callback, "❌ Не нашёл картинку для переотправки.", show_alert=True)
+        return
+    await helpers.safe_answer(callback, "✅ Водяной знак убран (разово)!", show_alert=True)
 
 @router.callback_query(F.data == "back_to_main")
 async def back_main_cb(callback: types.CallbackQuery):
