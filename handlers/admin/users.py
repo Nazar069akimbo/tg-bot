@@ -1,4 +1,4 @@
-from aiogram import Router, types, F
+﻿from aiogram import Router, types, F
 from aiogram.types import InlineKeyboardMarkup, InlineKeyboardButton
 from database.db import *
 from .. import helpers
@@ -8,6 +8,7 @@ import logging
 router = Router()
 logger = logging.getLogger(__name__)
 
+
 def format_user_btn(u):
     if u.get('is_blocked'): status = "⛔"
     elif u.get('is_soft_blocked'): status = "🔇"
@@ -15,12 +16,14 @@ def format_user_btn(u):
     name = u['username'] or str(u['user_id'])
     return InlineKeyboardButton(text=f"{status} {name} (🪙{u['tokens']})", callback_data=f"a_user_manage|{u['user_id']}")
 
+
 @router.callback_query(F.data == "a_search_users")
 async def a_search_users_cb(callback: types.CallbackQuery):
     if not is_admin(callback.from_user.id): return
     helpers.user_pages[callback.from_user.id] = {"state": "waiting_user_search"}
     await safe_edit(callback, "🔍 <b>Поиск юзера</b>\n\nВведи имя, username или ID.\n\n⏹ /cancel — отмена", InlineKeyboardMarkup(inline_keyboard=[[back_btn()]]))
     await helpers.safe_answer(callback)
+
 
 async def handle_user_search(message: types.Message):
     user_id = message.from_user.id
@@ -38,6 +41,7 @@ async def handle_user_search(message: types.Message):
         await message.answer(f"🔍 <b>Результаты:</b>", reply_markup=kb)
     helpers.user_pages.pop(user_id, None)
 
+
 @router.callback_query(F.data == "a_users")
 async def a_users_cb(callback: types.CallbackQuery):
     if not is_admin(callback.from_user.id): return
@@ -46,17 +50,15 @@ async def a_users_cb(callback: types.CallbackQuery):
     await safe_edit(callback, "👥 <b>Топ по токенам</b>", kb)
     await helpers.safe_answer(callback)
 
-@router.callback_query(F.data.startswith("a_user_manage|"))
-async def a_user_manage_cb(callback: types.CallbackQuery):
-    if not is_admin(callback.from_user.id): return
-    uid = int(callback.data.split("|")[1])
+
+async def _render_user_manage(callback: types.CallbackQuery, uid: int):
     user = get_user(uid)
     if not user: return
-    user = dict(user) # ВАЖНО: конвертация Row в dict
-    
+    user = dict(user)
+
     warn_cnt = get_warnings_count(uid)
     link = helpers.user_link(uid, user.get('username') or str(uid))
-    
+
     if user.get('is_blocked'):
         status = "⛔ <b>ПОЛНАЯ БЛОКИРОВКА</b>" + (" + 🔇 РЕПОРТ" if user.get('is_soft_blocked') else "")
         btn_hard = InlineKeyboardButton(text="🔓 Снять полную", callback_data=f"a_user_hard_unblock|{uid}")
@@ -66,22 +68,30 @@ async def a_user_manage_cb(callback: types.CallbackQuery):
     else:
         status = "✅ <b>Активен</b>"
         btn_hard = InlineKeyboardButton(text="⛔ Полная блокировка", callback_data=f"a_user_hard_block|{uid}")
-        
+
     if user.get('is_soft_blocked'):
         btn_soft = InlineKeyboardButton(text="🔓 Снять репорт", callback_data=f"a_user_soft_unblock|{uid}")
     else:
         btn_soft = InlineKeyboardButton(text="🔇 Блокировка Репорт", callback_data=f"a_user_soft_block|{uid}")
-    
+
     text = f"👤 <b>{link}</b>\n🆔 <code>{uid}</code>\n🪙 Токенов: {user['tokens']}\n\n📊 Статус: {status}\n⚠️ Варнов: {warn_cnt}/3"
-    
+
     kb = [[btn_hard]]
     if btn_soft: kb.append([btn_soft])
     kb.append([InlineKeyboardButton(text="⚠️ Выдать варн", callback_data=f"a_user_warn|{uid}")])
     kb.append([InlineKeyboardButton(text="✍️ Написать", callback_data=f"a_user_write|{uid}")])
     kb.append([back_btn("a_search_users")])
-    
+
     await safe_edit(callback, text, InlineKeyboardMarkup(inline_keyboard=kb))
     await helpers.safe_answer(callback)
+
+
+@router.callback_query(F.data.startswith("a_user_manage|"))
+async def a_user_manage_cb(callback: types.CallbackQuery):
+    if not is_admin(callback.from_user.id): return
+    uid = int(callback.data.split("|")[1])
+    await _render_user_manage(callback, uid)
+
 
 @router.callback_query(F.data.startswith("a_user_hard_block|"))
 async def a_user_hard_block_cb(callback: types.CallbackQuery):
@@ -91,6 +101,7 @@ async def a_user_hard_block_cb(callback: types.CallbackQuery):
     await helpers.safe_answer(callback, "⛔ Заблокирован", show_alert=True)
     await _render_user_manage(callback, uid)
 
+
 @router.callback_query(F.data.startswith("a_user_hard_unblock|"))
 async def a_user_hard_unblock_cb(callback: types.CallbackQuery):
     if not is_admin(callback.from_user.id): return
@@ -98,6 +109,7 @@ async def a_user_hard_unblock_cb(callback: types.CallbackQuery):
     unblock_user(uid)
     await helpers.safe_answer(callback, "✅ Разблокирован", show_alert=True)
     await _render_user_manage(callback, uid)
+
 
 @router.callback_query(F.data.startswith("a_user_soft_block|"))
 async def a_user_soft_block_cb(callback: types.CallbackQuery):
@@ -107,6 +119,7 @@ async def a_user_soft_block_cb(callback: types.CallbackQuery):
     await helpers.safe_answer(callback, "🔇 Репорт вкл", show_alert=True)
     await _render_user_manage(callback, uid)
 
+
 @router.callback_query(F.data.startswith("a_user_soft_unblock|"))
 async def a_user_soft_unblock_cb(callback: types.CallbackQuery):
     if not is_admin(callback.from_user.id): return
@@ -114,6 +127,7 @@ async def a_user_soft_unblock_cb(callback: types.CallbackQuery):
     unsoft_block_user(uid)
     await helpers.safe_answer(callback, "✅ Репорт снят", show_alert=True)
     await _render_user_manage(callback, uid)
+
 
 @router.callback_query(F.data.startswith("a_user_warn|"))
 async def a_user_warn_cb(callback: types.CallbackQuery):
@@ -127,6 +141,7 @@ async def a_user_warn_cb(callback: types.CallbackQuery):
     else:
         await helpers.safe_answer(callback, f"⚠️ Варн. Всего: {warn_cnt}/3", show_alert=True)
     await _render_user_manage(callback, uid)
+
 
 @router.callback_query(F.data.startswith("a_user_write|"))
 async def a_user_write_cb(callback: types.CallbackQuery):
