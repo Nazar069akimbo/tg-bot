@@ -58,17 +58,19 @@ async def a_user_manage_cb(callback: types.CallbackQuery):
     link = helpers.user_link(uid, user.get('username') or str(uid))
     
     if user.get('is_blocked'):
-        status, btn_hard = "⛔ <b>ПОЛНАЯ БЛОКИРОВКА</b>", InlineKeyboardButton(text="🔓 Снять полную", callback_data=f"a_user_hard_unblock|{uid}")
+        status = "⛔ <b>ПОЛНАЯ БЛОКИРОВКА</b>" + (" + 🔇 РЕПОРТ" if user.get('is_soft_blocked') else "")
+        btn_hard = InlineKeyboardButton(text="🔓 Снять полную", callback_data=f"a_user_hard_unblock|{uid}")
+    elif user.get('is_soft_blocked'):
+        status = "🔇 <b>РЕПОРТ (soft-block)</b>"
+        btn_hard = InlineKeyboardButton(text="⛔ Полная блокировка", callback_data=f"a_user_hard_block|{uid}")
     else:
-        status, btn_hard = "✅ <b>Активен</b>", InlineKeyboardButton(text="⛔ Полная блокировка", callback_data=f"a_user_hard_block|{uid}")
+        status = "✅ <b>Активен</b>"
+        btn_hard = InlineKeyboardButton(text="⛔ Полная блокировка", callback_data=f"a_user_hard_block|{uid}")
         
-    if user.get('is_soft_blocked') and not user.get('is_blocked'):
-        status += "\n🔇 <b>Блокировка Репорт</b>"
+    if user.get('is_soft_blocked'):
         btn_soft = InlineKeyboardButton(text="🔓 Снять репорт", callback_data=f"a_user_soft_unblock|{uid}")
-    elif not user.get('is_blocked'):
-        btn_soft = InlineKeyboardButton(text="🔇 Блокировка Репорт", callback_data=f"a_user_soft_block|{uid}")
     else:
-        btn_soft = None
+        btn_soft = InlineKeyboardButton(text="🔇 Блокировка Репорт", callback_data=f"a_user_soft_block|{uid}")
     
     text = f"👤 <b>{link}</b>\n🆔 <code>{uid}</code>\n🪙 Токенов: {user['tokens']}\n\n📊 Статус: {status}\n⚠️ Варнов: {warn_cnt}/3"
     

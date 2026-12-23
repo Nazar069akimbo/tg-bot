@@ -7,8 +7,17 @@ from database.db import *
 from .. import helpers
 import os, sys, secrets, logging
 
-BOT_VERSION = "1.0.0"
-BOT_BUILD = "2026-12-21"
+def _read_version():
+    try:
+        with open("version.txt", "r", encoding="utf-8") as f:
+            return f.read().strip()
+    except Exception:
+        return "1.0.0"
+
+
+BOT_VERSION = _read_version()
+BOT_COMMIT = os.getenv("RENDER_GIT_COMMIT", "")[:7] or "unknown"
+BOT_BUILD = "2026-12-23"
 
 router = Router()
 logger = logging.getLogger(__name__)

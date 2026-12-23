@@ -762,7 +762,7 @@ def add_premium(conn, cursor, user_id, days, plan, paid=False):
 
 @db_operation
 def block_user(conn, cursor, user_id):
-    cursor.execute("UPDATE users SET is_blocked = 1 WHERE user_id = ?", (user_id,))
+    cursor.execute("UPDATE users SET is_blocked = 1, is_soft_blocked = 1 WHERE user_id = ?", (user_id,))
     try:
         from utils.user_storage import load_profile, save_profile
         profile = load_profile(user_id)
