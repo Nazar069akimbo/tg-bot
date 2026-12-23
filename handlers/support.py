@@ -150,9 +150,10 @@ async def handle_support_message(message: types.Message):
         notif = f"📩 <b>Новое обращение</b>\n👤 {user_link}\n🎫 Тикет #{ticket_id}\n\n💬 {safe_text}"
         await message.answer(f"✅ Сообщение отправлено (тикет #{ticket_id}).", reply_markup=helpers.main_menu())
     else:
-        add_support_message(ticket['id'], 'user', safe_text)
+        ticket_id = ticket['id']
+        add_support_message(ticket_id, 'user', safe_text)
         user_link = helpers.user_link(user_id, message.from_user.full_name or str(user_id))
-        notif = f"💬 <b>Ответ в тикете #{ticket['id']}</b>\n👤 {user_link}\n\n💬 {safe_text}"
+        notif = f"💬 <b>Ответ в тикете #{ticket_id}</b>\n👤 {user_link}\n\n💬 {safe_text}"
         await message.answer("✅ Отправлено.", reply_markup=helpers.main_menu())
 
     helpers.user_pages.pop(user_id, None)

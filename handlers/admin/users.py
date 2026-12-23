@@ -87,8 +87,7 @@ async def a_user_hard_block_cb(callback: types.CallbackQuery):
     uid = int(callback.data.split("|")[1])
     block_user(uid)
     await helpers.safe_answer(callback, "⛔ Заблокирован", show_alert=True)
-    cb2 = callback; cb2.data = f"a_user_manage|{uid}"
-    await a_user_manage_cb(cb2)
+    await _render_user_manage(callback, uid)
 
 @router.callback_query(F.data.startswith("a_user_hard_unblock|"))
 async def a_user_hard_unblock_cb(callback: types.CallbackQuery):
@@ -96,8 +95,7 @@ async def a_user_hard_unblock_cb(callback: types.CallbackQuery):
     uid = int(callback.data.split("|")[1])
     unblock_user(uid)
     await helpers.safe_answer(callback, "✅ Разблокирован", show_alert=True)
-    cb2 = callback; cb2.data = f"a_user_manage|{uid}"
-    await a_user_manage_cb(cb2)
+    await _render_user_manage(callback, uid)
 
 @router.callback_query(F.data.startswith("a_user_soft_block|"))
 async def a_user_soft_block_cb(callback: types.CallbackQuery):
@@ -105,8 +103,7 @@ async def a_user_soft_block_cb(callback: types.CallbackQuery):
     uid = int(callback.data.split("|")[1])
     soft_block_user(uid)
     await helpers.safe_answer(callback, "🔇 Репорт вкл", show_alert=True)
-    cb2 = callback; cb2.data = f"a_user_manage|{uid}"
-    await a_user_manage_cb(cb2)
+    await _render_user_manage(callback, uid)
 
 @router.callback_query(F.data.startswith("a_user_soft_unblock|"))
 async def a_user_soft_unblock_cb(callback: types.CallbackQuery):
@@ -114,8 +111,7 @@ async def a_user_soft_unblock_cb(callback: types.CallbackQuery):
     uid = int(callback.data.split("|")[1])
     unsoft_block_user(uid)
     await helpers.safe_answer(callback, "✅ Репорт снят", show_alert=True)
-    cb2 = callback; cb2.data = f"a_user_manage|{uid}"
-    await a_user_manage_cb(cb2)
+    await _render_user_manage(callback, uid)
 
 @router.callback_query(F.data.startswith("a_user_warn|"))
 async def a_user_warn_cb(callback: types.CallbackQuery):
@@ -128,8 +124,7 @@ async def a_user_warn_cb(callback: types.CallbackQuery):
         await helpers.safe_answer(callback, "⚠️ 3-й варн! Авто-блок.", show_alert=True)
     else:
         await helpers.safe_answer(callback, f"⚠️ Варн. Всего: {warn_cnt}/3", show_alert=True)
-    cb2 = callback; cb2.data = f"a_user_manage|{uid}"
-    await a_user_manage_cb(cb2)
+    await _render_user_manage(callback, uid)
 
 @router.callback_query(F.data.startswith("a_user_write|"))
 async def a_user_write_cb(callback: types.CallbackQuery):

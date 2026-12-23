@@ -63,8 +63,17 @@ async def a_model_toggle_cb(callback: types.CallbackQuery):
     new_state = "no" if disabled else "yes"
     set_setting(f"model_disabled_{mid}", new_state)
     await helpers.safe_answer(callback, f"✅ {'Включена' if new_state == 'no' else 'Отключена'}", show_alert=True)
-    cb2 = callback; cb2.data = f"a_model_edit|{task}|{mid}"
-    await a_model_edit_cb(cb2)
+    cost = helpers.MODEL_COSTS.get(mid, 0)
+    name = helpers.MODEL_NAMES.get(mid, mid)
+    disabled = helpers.is_model_disabled(mid)
+    kb = InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="✏️ Изменить цену", callback_data=f"a_model_price|{task}|{mid}")],
+        [InlineKeyboardButton(text="🟢 Включить" if disabled else "🔴 Отключить", callback_data=f"a_model_toggle|{task}|{mid}")],
+        [back_btn(f"a_models|{task}")]
+    ])
+    status = "❌ Отключена" if disabled else "✅ Включена"
+    text = f"⚙️ <b>{name}</b>\nЦена: <b>{cost}</b> токенов\nСтатус: <b>{status}</b>"
+    await safe_edit(callback, text, kb)
 
 @router.callback_query(F.data.startswith("a_model_price|"))
 async def a_model_price_cb(callback: types.CallbackQuery):

@@ -130,8 +130,17 @@ async def a_price_delete_cb(callback: types.CallbackQuery):
     t = get_tariff(tid)
     delete_tariff(tid)
     await helpers.safe_answer(callback, "🗑 Удалено", show_alert=True)
-    cb2 = callback; cb2.data = f"a_prices|{t['kind']}"
-    await a_prices_list_cb(cb2)
+    kind = t['kind']
+    tariffs = get_all_tariffs(kind)
+    title = "📦 <b>Пакеты</b>" if kind == "tokens" else "💎 <b>Подписки</b>"
+    kb = InlineKeyboardMarkup(inline_keyboard=[])
+    for tt in tariffs:
+        active = "✅" if tt.get('active', 1) else "❌"
+        label = f"{active} {tt['name']} — {tt['price_rub']}₽ / {tt['tokens']}ток"
+        if kind == "premium": label += f" / {tt['days']}дн"
+        kb.inline_keyboard.append([InlineKeyboardButton(text=label, callback_data=f"a_price_edit|{tt['id']}")])
+    kb.inline_keyboard.append([back_btn("a_prices_menu")])
+    await safe_edit(callback, title, kb)
 
 @router.callback_query(F.data.startswith("a_price_add|"))
 async def a_price_add_cb(callback: types.CallbackQuery):
