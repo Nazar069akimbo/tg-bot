@@ -1,3 +1,4 @@
+import asyncio
 from aiogram import Router, types, F
 from aiogram.types import InlineKeyboardMarkup, InlineKeyboardButton
 from database.db import *
@@ -111,7 +112,7 @@ async def a_bkp_now_cb(callback: types.CallbackQuery):
     await helpers.safe_answer(callback, "⏳ Запускаю бэкап...", show_alert=True)
     from backup import GitHubBackup
     try:
-        GitHubBackup().backup_all(reason='вручную из админки')
+        await asyncio.to_thread(GitHubBackup().backup_all, reason='вручную из админки')
         await safe_edit(callback, "✅ Бэкап БД и папок юзеров успешно создан!", backup_settings_kb())
     except Exception as e:
         await safe_edit(callback, f"❌ Ошибка бэкапа: {e}", backup_settings_kb())

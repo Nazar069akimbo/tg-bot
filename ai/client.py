@@ -57,9 +57,9 @@ def _get_user_context(user_id: int):
         facts = prefs.get("facts", [])
         if facts:
             lines.append("Факты:")
-            for f in facts[-15:]:
+            for f in facts[-30:]:
                 lines.append(f"  - {f}")
-        history = get_recent_history(user_id, limit=10)
+        history = get_recent_history(user_id, limit=20)
         return "\n".join(lines), history
     except Exception as e:
         logger.warning(f"⚠️ Контекст [{user_id}]: {e}")
@@ -145,12 +145,13 @@ def smart_reply(user_id: int, text: str, reminder_state: dict = None) -> dict:
 
 Формат JSON:
 {{
-  "action": "reply | generate_image | set_reminder | cancel_reminder | delete_reminder | delete_all_reminders | list_reminders | search_web | remember | show_profile | show_balance | show_referral | show_prices | show_credits | show_help | buy_tariff",
+  "action": "reply | generate_image | set_reminder | cancel_reminder | delete_reminder | delete_all_reminders | list_reminders | search_web | remember | change_name | show_profile | show_balance | show_referral | show_prices | show_credits | show_help | buy_tariff",
   "reply": "текст для пользователя (ВСЕГДА заполняй)",
   "prompt": "...", "text": "...", "time": "HH:MM", "date": "YYYY-MM-DD",
   "need_clarification": true/false, "question": "...",
   "query": "...", "fact": "...",
-  "tariff_name": "Старт | Базовый | Выгодный | Профи | Максимум | Premium | Premium+"
+  "tariff_name": "Старт | Базовый | Выгодный | Профи | Максимум | Premium | Premium+",
+  "name": "новое имя (для change_name)"
 }}
 
 ДЕЙСТВИЯ:
@@ -177,12 +178,16 @@ def smart_reply(user_id: int, text: str, reminder_state: dict = None) -> dict:
 6. remember: "я люблю X" → fact="пользователь любит X", reply="Круто! Запомнил 😊".
 7. Вопросы о цене, подписке, тарифах → отвечай ТОЧНЫМИ цифрами из «АКТУАЛЬНЫЕ ЦЕНЫ БОТА». НЕ выдумывай.
 7a. КАТЕГОРИЧЕСКИ НЕ упоминай цены, тарифы, пакеты токенов, подписки, «купи токены», «₽», «токенов» в тексте reply. Если юзер спрашивает о ценах — верни action="show_prices". Если хочет купить — action="show_credits" или action="buy_tariff". В reply — только живой ответ без цифр и рекламы.
+17. Если пользователь просит изменить имя (например, «меня зовут Илья», «смени имя на Илья», «зови меня Илья») — верни action="change_name", поле "name" = новое имя, и "reply" = живой ответ (например, «Ок, теперь ты Илья! 😊»).
 8. ЕСЛИ ЮЗЕР ГОВОРИТ «куплю», «хочу купить», «готов купить», «давай», «беру», «оформляй» — это action="buy_tariff", поле "tariff_name" = конкретный тариф (например "Старт", "Базовый", "Premium"). Если тариф не назван — action="reply" с уточнением «какой тариф?».
 9. «Покажи профиль», «мой профиль» → action="show_profile".
 10. «Баланс», «сколько токенов» → action="show_balance".
 11. «Рефералы», «пригласить друга» → action="show_referral".
 12. «Цены», «сколько стоит всё» → action="show_prices".
 13. «Купить токены», «купить пакет» (без конкретного тарифа) → action="show_credits".
+
+
+18. Общайся дружелюбно, тепло и по-человечески. Можно на «ты», если пользователь не просит иначе. Умеренно используй эмодзи. Избегай канцелярита и сухих ответов.
 
 Отвечай ТОЛЬКО JSON."""
 

@@ -1,3 +1,4 @@
+import asyncio
 from aiogram import Router, types, F
 from aiogram.filters import Command
 from aiogram.types import LabeledPrice, InlineKeyboardMarkup, InlineKeyboardButton
@@ -190,7 +191,7 @@ async def buy_tariff_cb(callback: types.CallbackQuery):
         await helpers.safe_answer(callback, "❌ Не найден", show_alert=True)
         return
     payload = secrets.token_hex(16)
-    create_payment(user_id, t['stars'], payload, "tokens")
+    await asyncio.to_thread(create_payment, user_id, t['stars'], payload, "tokens")
     try:
         await callback.bot.send_invoice(
             chat_id=user_id, title=f"{t['name']} · {t['tokens']} токенов",
@@ -237,7 +238,7 @@ async def sub_tariff_cb(callback: types.CallbackQuery):
         await helpers.safe_answer(callback, "❌ Не найден", show_alert=True)
         return
     payload = secrets.token_hex(16)
-    create_payment(user_id, t['stars'], payload, f"subscription_{tariff_id}")
+    await asyncio.to_thread(create_payment, user_id, t['stars'], payload, f"subscription_{tariff_id}")
     try:
         await callback.bot.send_invoice(
             chat_id=user_id, title=f"{t['name']} · подписка",
@@ -254,7 +255,7 @@ async def sub_tariff_cb(callback: types.CallbackQuery):
 @router.message(F.successful_payment)
 async def payment_success(message: types.Message):
     payload = message.successful_payment.invoice_payload
-    payment = complete_payment(payload)
+    payment = await asyncio.to_thread(complete_payment, payload)
     if not payment:
         await message.answer("❌ Ошибка оплаты")
         return
@@ -269,12 +270,12 @@ async def payment_success(message: types.Message):
         t = get_tariff(tariff_id)
         if not t: return
         plan_name = "premium_plus" if "plus" in t['name'].lower() else "premium"
-        add_premium(user_id, t['days'], plan_name, True)
-        add_tokens(user_id, t['tokens'])
+        await asyncio.to_thread(add_premium, user_id, t['days'], plan_name, True)
+        await asyncio.to_thread(add_tokens, user_id, t['tokens'])
         # Мгновенный бэкап после оплаты
         try:
             from backup import GitHubBackup
-            GitHubBackup().backup_db(reason='после оплаты Stars')
+            await asyncio.to_thread(GitHubBackup().backup_db, reason='после оплаты Stars')
         except: pass
         
         await message.answer(f"✅ Подписка {t['name']} активирована!\n🎁 +{t['tokens']} токенов", reply_markup=helpers.main_menu())
@@ -288,10 +289,10 @@ async def payment_success(message: types.Message):
                 tokens = t['tokens']
                 break
         if tokens > 0:
-            add_tokens(user_id, tokens)
+            await asyncio.to_thread(add_tokens, user_id, tokens)
             try:
                 from backup import GitHubBackup
-                GitHubBackup().backup_db(reason='после оплаты Stars')
+                await asyncio.to_thread(GitHubBackup().backup_db, reason='после оплаты Stars')
             except: pass
             await message.answer(f"✅ +{tokens} токенов!", reply_markup=helpers.main_menu())
         else:

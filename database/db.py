@@ -700,7 +700,7 @@ def use_promocode(conn, cursor, code, user_id):
     promo = cursor.fetchone()
     if not promo: return False, "❌ Промокод не найден"
     if promo['expires_at'] and promo['expires_at'] < datetime.now().isoformat(): return False, "❌ Промокод истёк"
-    if promo['used'] >= promo['max_uses']: return False, "❌ Промокод использован"
+    if promo['max_uses'] > 0 and promo['used'] >= promo['max_uses']: return False, "❌ Промокод использован"
     cursor.execute("SELECT id FROM promocode_uses WHERE promocode_id = ? AND user_id = ?", (promo['id'], user_id))
     if cursor.fetchone(): return False, "❌ Вы уже использовали"
     cursor.execute("INSERT INTO promocode_uses (promocode_id, user_id, used_at) VALUES (?, ?, ?)", (promo['id'], user_id, datetime.now().isoformat()))
@@ -715,7 +715,7 @@ def get_promocodes_list(conn, cursor):
 
 @db_operation
 def create_promocode(conn, cursor, code, bonus_tokens, max_uses=100, days=30):
-    expires = (datetime.now() + timedelta(days=days)).isoformat()
+    expires = (datetime.now() + timedelta(days=days)).isoformat() if days > 0 else None
     cursor.execute("INSERT INTO promocodes (code, bonus_tokens, max_uses, created_at, expires_at) VALUES (?, ?, ?, ?, ?)", (code.strip().upper(), bonus_tokens, max_uses, datetime.now().isoformat(), expires))
 
 @db_read

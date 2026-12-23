@@ -32,6 +32,7 @@ async def show_memory(message: types.Message, user_id: int = None):
         f"🌈 Цвета: {prefs.get('colors') or '—'}\n"
         f"🎯 Хобби: {', '.join(prefs.get('hobbies') or []) or '—'}\n"
         f"💬 Любимые темы: {', '.join(prefs.get('favorite_topics') or []) or '—'}\n\n"
+        f"📌 Факты:\n{chr(10).join('  • ' + f for f in (prefs.get('facts') or [])[-20:]) if prefs.get('facts') else '  —'}\n\n"
         f"🖼️ Картинок: <b>{meta.get('images_count', 0)}</b>\n"
         f"📝 Сообщений: {len(history)}"
     )

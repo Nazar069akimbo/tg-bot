@@ -1,3 +1,5 @@
+import asyncio
+from datetime import datetime
 from aiogram import Router, types, F
 from aiogram.filters import Command
 from aiogram.types import InlineKeyboardMarkup, InlineKeyboardButton, BufferedInputFile
@@ -115,7 +117,7 @@ async def a_backup_cb(callback: types.CallbackQuery):
     if not is_admin(callback.from_user.id): return
     await safe_edit(callback, "⏳ Сохраняю...", None)
     from backup import GitHubBackup
-    GitHubBackup().backup_all(reason='вручную')
+    await asyncio.to_thread(GitHubBackup().backup_all, reason='вручную')
     await safe_edit(callback, "✅ Бэкап создан!", admin_kb())
     await helpers.safe_answer(callback)
 
@@ -158,7 +160,7 @@ async def a_broadcast_cb(callback: types.CallbackQuery):
 async def a_promocodes_cb(callback: types.CallbackQuery):
     if not is_admin(callback.from_user.id): return
     kb = InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(text="➕ Создать (КОД | токены | дни)", callback_data="a_create_promo")],
+        [InlineKeyboardButton(text="➕ Создать (КОД | токены | дни | макс_вводов)", callback_data="a_create_promo")],
         [InlineKeyboardButton(text="📋 Список", callback_data="a_list_promos")],
         [back_btn()]
     ])
@@ -169,7 +171,7 @@ async def a_promocodes_cb(callback: types.CallbackQuery):
 async def a_create_promo_cb(callback: types.CallbackQuery):
     if not is_admin(callback.from_user.id): return
     helpers.user_pages[callback.from_user.id] = {"state": "waiting_promo_code"}
-    await safe_edit(callback, "🎫 Введи: <code>КОД | токены | дни</code>", InlineKeyboardMarkup(inline_keyboard=[[back_btn("a_promocodes", "🔙 Отмена")]]))
+    await safe_edit(callback, "🎫 Введи: <code>КОД | токены | дни | макс_вводов</code>\n\n<i>0 = бесконечно</i>", InlineKeyboardMarkup(inline_keyboard=[[back_btn("a_promocodes", "🔙 Отмена")]]))
     await helpers.safe_answer(callback)
 
 @router.callback_query(F.data == "a_list_promos")

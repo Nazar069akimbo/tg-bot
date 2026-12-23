@@ -200,6 +200,41 @@ def smart_backup_worker():
             logger.error(f"❌ Ошибка умного воркера: {e}")
             time.sleep(30)
 
+
+async def bonus_reminder_worker():
+    """Раз в день в 10:00 напоминает тем, кто не забрал бонус и не отключил уведомления."""
+    while True:
+        try:
+            now = datetime.now()
+            if now.hour == 10 and now.minute == 0:
+                from database.db import get_all_active_user_ids, get_streak_info, get_setting
+                users = get_all_active_user_ids()
+                sent = 0
+                for uid in users:
+                    try:
+                        if get_setting(f"bonus_notify_{uid}") == "no":
+                            continue
+                        streak, last_date, claimed = get_streak_info(uid)
+                        if claimed:
+                            continue
+                        amount = min(5 + (streak // 7) * 5, 50) if streak else 5
+                        await bot.send_message(
+                            uid,
+                            f"🎁 <b>Забери свой бонус!</b>\n\n🔥 Streak: <b>{streak}</b> дн.\n📦 Сегодня: <b>+{amount} токенов</b>",
+                            reply_markup=types.InlineKeyboardMarkup(inline_keyboard=[[
+                                types.InlineKeyboardButton(text="🎁 Забрать", callback_data="daily_bonus")
+                            ]])
+                        )
+                        sent += 1
+                        await asyncio.sleep(0.05)
+                    except Exception:
+                        pass
+                if sent:
+                    logger.info(f"🎁 Напоминания о бонусе отправлены: {sent}")
+        except Exception as e:
+            logger.error(f"❌ Ошибка воркера бонусов: {e}")
+        await asyncio.sleep(60)
+
 async def main():
     logger.info("🚀 Запуск...")
     global _main_loop
@@ -242,6 +277,7 @@ async def main():
 
     asyncio.create_task(reminder_worker())
     asyncio.create_task(subscription_worker())
+    asyncio.create_task(bonus_reminder_worker())
 
     await bot.delete_webhook(drop_pending_updates=True)
     logger.info("🚀 Бот готов!")

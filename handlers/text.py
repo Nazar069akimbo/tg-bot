@@ -178,10 +178,14 @@ async def handle_text(message: types.Message):
         elif state_name == "waiting_promo_code":
             try:
                 parts = [p.strip() for p in text.split("|")]
-                create_promocode(parts[0].upper(), int(parts[1]), 100, int(parts[2]) if len(parts) > 2 else 30)
-                await message.answer("✅ Промокод создан!", reply_markup=helpers.admin_kb())
+                code = parts[0].upper()
+                tokens = int(parts[1])
+                days = int(parts[2]) if len(parts) > 2 and parts[2] else 30
+                max_uses = int(parts[3]) if len(parts) > 3 and parts[3] else 0
+                create_promocode(code, tokens, max_uses, days)
+                await message.answer(f"✅ Промокод <code>{code}</code> создан!\nТокены: {tokens}, дней: {days if days > 0 else '∞'}, вводов: {max_uses if max_uses > 0 else '∞'}", reply_markup=helpers.admin_kb())
             except Exception as e:
-                await message.answer(f"❌ Ошибка: {e}", reply_markup=helpers.admin_kb())
+                await message.answer(f"❌ Ошибка: {e}\n\nФормат: <code>КОД | токены | дни | макс_вводов</code>", reply_markup=helpers.admin_kb())
             helpers.user_pages.pop(user_id, None)
             return
         elif state_name == "waiting_broadcast":
@@ -241,6 +245,7 @@ async def handle_text(message: types.Message):
 
 
 async def process_text(message: types.Message, user_id: int, text: str, state: dict):
+    from utils.user_storage import append_history
     current_model = get_model_setting("text_chat") or "gpt-4.1-nano"
     cost = helpers.MODEL_COSTS.get(current_model, 1)
 
@@ -329,6 +334,11 @@ async def process_text(message: types.Message, user_id: int, text: str, state: d
         return
 
     if action == "generate_image":
+        try:
+            append_history(user_id, "user", text)
+            append_history(user_id, "assistant", f"[картинка: {result.get('prompt', text)[:60]}]")
+        except Exception:
+            pass
         await generate_image(message, result.get("prompt", text), user_id)
         return
 
@@ -380,6 +390,16 @@ async def process_text(message: types.Message, user_id: int, text: str, state: d
         answer = await asyncio.to_thread(search_web, result.get("query", text))
         await search_status.edit_text(f"🔍 {answer}")
         return
+    if action == "change_name":
+        new_name = (result.get("name") or "").strip()
+        if new_name:
+            from utils.user_storage import set_user_name
+            await asyncio.to_thread(set_user_name, user_id, new_name[:50])
+            await message.answer(result.get("reply", f"Ок, теперь ты {new_name}! 😊"))
+        else:
+            await message.answer("❌ Не понял новое имя. Попробуй: «меня зовут Илья»")
+        return
+
     if action == "remember":
         fact = result.get("fact", "").strip()
         reply_text = result.get("reply", "").strip()

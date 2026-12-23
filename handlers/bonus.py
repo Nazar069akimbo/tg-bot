@@ -43,7 +43,7 @@ def _save_achievements_to_folder(user_id):
         logger.warning(f"⚠️ save_user_achievements: {e}")
 
 
-def bonus_menu_kb(streak: int, claimed_today: bool):
+def bonus_menu_kb(streak: int, claimed_today: bool, user_id: int = 0):
     rows = []
     if claimed_today:
         rows.append([InlineKeyboardButton(text="✅ Уже забрал сегодня", callback_data="noop")])
@@ -52,8 +52,20 @@ def bonus_menu_kb(streak: int, claimed_today: bool):
         amount = min(5 + (streak // 7) * 5, 50) if streak else 5
         rows.append([InlineKeyboardButton(text=f"🎁 Забрать +{amount} токенов", callback_data="claim_bonus")])
     rows.append([InlineKeyboardButton(text="🏆 Мои ачивки", callback_data="my_achievements")])
+    notify_on = get_setting(f"bonus_notify_{user_id}") != "no"
+    rows.append([InlineKeyboardButton(text="🔕 Отключить напоминания" if notify_on else "🔔 Включить напоминания", callback_data="toggle_bonus_notify")])
     rows.append([InlineKeyboardButton(text="🔙 В меню", callback_data="back_to_main")])
     return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+@router.callback_query(F.data == "toggle_bonus_notify")
+async def toggle_bonus_notify_cb(callback: types.CallbackQuery):
+    user_id = callback.from_user.id
+    cur = get_setting(f"bonus_notify_{user_id}")
+    new = "no" if cur != "no" else "yes"
+    set_setting(f"bonus_notify_{user_id}", new)
+    await helpers.safe_answer(callback, "🔕 Напоминания отключены" if new == "no" else "🔔 Напоминания включены", show_alert=True)
+    await show_bonus(callback.message, user_id)
 
 
 def progress_bar(current: int, target: int, width: int = 10) -> str:
@@ -91,10 +103,11 @@ async def show_bonus(message: types.Message, user_id: int = None):
         text += "  • 21–27 дней — +20 токенов\n"
         text += "  • 28+ дней — до +50 токенов\n"
 
+    kb = bonus_menu_kb(streak, claimed_today, user_id)
     try:
-        await message.edit_text(text, reply_markup=bonus_menu_kb(streak, claimed_today))
+        await message.edit_text(text, reply_markup=kb)
     except Exception:
-        await message.answer(text, reply_markup=bonus_menu_kb(streak, claimed_today))
+        await message.answer(text, reply_markup=kb)
 
 
 @router.message(Command("bonus"))
@@ -151,7 +164,7 @@ async def claim_bonus_cb(callback: types.CallbackQuery):
         # Сохраняем ачивки в папку
         _save_achievements_to_folder(user_id)
 
-    await callback.message.edit_text(text, reply_markup=bonus_menu_kb(streak, True))
+    await callback.message.edit_text(text, reply_markup=bonus_menu_kb(streak, True, user_id))
     await helpers.safe_answer(callback, f"✅ +{amount} токенов!")
 
 

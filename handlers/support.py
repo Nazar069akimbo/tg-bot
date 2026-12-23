@@ -158,7 +158,10 @@ async def handle_support_message(message: types.Message):
     helpers.user_pages.pop(user_id, None)
     if ADMIN_ID:
         try:
-            await message.bot.send_message(ADMIN_ID, notif)
+            kb_adm = InlineKeyboardMarkup(inline_keyboard=[[
+                InlineKeyboardButton(text="✍️ Ответить", callback_data=f"a_ticket_reply|{ticket_id}")
+            ]]) if ticket_id else None
+            await message.bot.send_message(ADMIN_ID, notif, reply_markup=kb_adm)
         except Exception as e:
             logger.warning(f"⚠️ Не отправил админу: {e}")
 
