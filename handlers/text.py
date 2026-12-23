@@ -97,6 +97,15 @@ async def handle_text(message: types.Message):
 
     state = helpers.user_pages.get(user_id, {})
     state_name = state.get("state")
+    # если есть открытый тикет и юзер заблокирован/ограничен — направить в поддержку
+    if state_name != "waiting_support_message" and not text.startswith("/"):
+        u2 = await asyncio.to_thread(get_user, user_id)
+        if u2:
+            u2d = dict(u2)
+            if u2d.get("is_blocked") or u2d.get("is_soft_blocked"):
+                from .support import handle_support_message
+                await handle_support_message(message)
+                return
 
     # 2. Поддержка
     if state_name == "waiting_support_message":

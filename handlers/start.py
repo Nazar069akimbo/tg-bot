@@ -80,6 +80,9 @@ async def start_cmd(message: types.Message):
         f"💬 Напиши, что хочешь!\n\n"
         f"📧 Проблемы? Пиши: {ADMIN_EMAIL}"
     )
+    warn_cnt = get_warnings_count(user_id)
+    if 0 < warn_cnt < 3:
+        text += f"\n⚠️ У вас <b>{warn_cnt}</b> варн(а). При 3 — блокировка."
     await message.answer(text, reply_markup=helpers.main_menu())
 
     if is_new and ADMIN_ID:

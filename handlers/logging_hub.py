@@ -44,6 +44,47 @@ class LoggingMiddleware(BaseMiddleware):
         return await handler(event, data)
 
 
+
+
+class BlockMiddleware(BaseMiddleware):
+    """Блокирует message/callback для забаненных (кроме /support)."""
+
+    async def __call__(self, handler, event, data):
+        from database.db import get_user, is_admin
+        user = None
+        if isinstance(event, Message):
+            user = event.from_user
+        elif isinstance(event, CallbackQuery):
+            user = event.from_user
+        if user is None:
+            return await handler(event, data)
+        user_id = user.id
+        if is_admin(user_id):
+            return await handler(event, data)
+        u = get_user(user_id)
+        if u:
+            u_dict = dict(u)
+            if u_dict.get("is_blocked"):
+                if isinstance(event, Message) and (event.text or "").startswith("/support"):
+                    return await handler(event, data)
+                if isinstance(event, Message):
+                    await event.answer("⛔ Вы забанены. Доступна только поддержка (/support).")
+                elif isinstance(event, CallbackQuery):
+                    await event.answer("⛔ Вы забанены. Доступна только поддержка (/support).", show_alert=True)
+                return
+            if u_dict.get("is_soft_blocked"):
+                if isinstance(event, Message) and (event.text or "").startswith("/support"):
+                    return await handler(event, data)
+                if isinstance(event, CallbackQuery) and event.data in ("support",):
+                    return await handler(event, data)
+                if isinstance(event, Message):
+                    await event.answer("🔇 Вы ограничены (Репорт). Доступна только поддержка (/support).")
+                elif isinstance(event, CallbackQuery):
+                    await event.answer("🔇 Вы ограничены (Репорт). Доступна только поддержка (/support).", show_alert=True)
+                return
+        return await handler(event, data)
+
+
 async def log_errors(event):
     """Регистрируется как error-хендлер диспетчера: ловит все исключения.
 
@@ -72,7 +113,9 @@ async def log_errors(event):
 
 def setup_logging(dp, logger: logging.Logger):
     """Подключает логирование к диспетчеру (без блокировки обработки)."""
+    dp.message.middleware.register(BlockMiddleware())
     dp.message.middleware.register(LoggingMiddleware(logger))
+    dp.callback_query.middleware.register(BlockMiddleware())
     dp.callback_query.middleware.register(LoggingMiddleware(logger))
     dp.inline_query.middleware.register(LoggingMiddleware(logger))
     dp.errors.register(log_errors)
