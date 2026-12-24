@@ -113,6 +113,28 @@ async def handle_text(message: types.Message):
         await handle_support_message(message)
         return
 
+    # 2.5. УТОЧНЕНИЕ НАПОМИНАНИЯ
+    if state_name == "waiting_reminder_clarification":
+        pending = state
+        r_text = (pending.get("text") or "").strip()
+        r_time = (pending.get("time") or "").strip()
+        r_date = (pending.get("date") or "").strip()
+        # если текста нет — юзер, вероятно, написал текст
+        if not r_text:
+            r_text = text.strip()
+        # попробовать установить, если есть текст и время
+        if r_text and r_time:
+            full_time = helpers.build_reminder_time(r_date, r_time)
+            if full_time:
+                add_reminder(user_id, r_text, full_time.isoformat())
+                helpers.user_pages.pop(user_id, None)
+                await message.answer(f"⏰ <b>Напоминание установлено!</b>\n\n📝 {r_text}\n🕐 {full_time.strftime('%d.%m.%Y %H:%M')}")
+                return
+        # иначе — обновить состояние и переспросить
+        helpers.user_pages[user_id] = {"state": "waiting_reminder_clarification", "text": r_text, "time": r_time, "date": r_date}
+        await message.answer("❓ Уточни: что и когда напомнить?")
+        return
+
     # 3. АДМИН-ВВОД
     if state_name in [
         "waiting_broadcast", "waiting_give_tokens", "waiting_promo_code",
