@@ -141,7 +141,7 @@ async def handle_text(message: types.Message):
         "waiting_user_search", "waiting_admin_reply", "waiting_admin_reply_to_user",
         "waiting_warn_add", "waiting_warn_remove", "waiting_start_dialog_user", 
         "waiting_model_price_edit", "waiting_price_edit", "waiting_price_add",
-        "waiting_backup_time", "waiting_tribute_link",
+        "waiting_backup_time", "waiting_tribute_link", "waiting_give_premium", "waiting_take_premium",
     ]:
         if not is_admin(user_id):
             helpers.user_pages.pop(user_id, None)
@@ -178,6 +178,10 @@ async def handle_text(message: types.Message):
         elif state_name == "waiting_tribute_link":
             from .admin.prices import handle_tribute_link
             await handle_tribute_link(message)
+            return
+        elif state_name in ("waiting_give_tokens", "waiting_give_premium", "waiting_take_premium"):
+            from .admin.give import handle_give_input
+            await handle_give_input(message)
             return
         elif state_name == "waiting_price_edit":
             tid = state.get("tariff_id")
