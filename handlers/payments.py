@@ -1,4 +1,4 @@
-import asyncio
+﻿import asyncio
 from aiogram import Router, types, F
 from aiogram.filters import Command
 from aiogram.types import LabeledPrice, PreCheckoutQuery, InlineKeyboardMarkup, InlineKeyboardButton
@@ -261,73 +261,95 @@ async def pre_checkout_handler(pre_checkout_query: PreCheckoutQuery):
 @router.message(F.successful_payment)
 async def payment_success(message: types.Message):
     payload = message.successful_payment.invoice_payload
-    payment = await asyncio.to_thread(complete_payment, payload)
-    if not payment:
-        await message.answer("❌ Ошибка оплаты")
-        return
-    plan = payment['plan']
     user_id = message.from_user.id
+    stars_paid = message.successful_payment.total_amount
+    logger.info(f"💰 successful_payment: payload={payload}, user={user_id}, stars={stars_paid}")
 
+    # 1. Попытаться найти платёж по payload
+    payment = await asyncio.to_thread(complete_payment, payload)
+    logger.info(f"💰 complete_payment: {payment}")
+
+    plan = None
+    if payment:
+        plan = payment['plan']
+
+    # 2. Fallback: если не нашли — ищем pending по user_id + stars
+    if not plan:
+        logger.warning(f"⚠️ payment_success: payload не найден, fallback по user_id={user_id}, stars={stars_paid}")
+        from database.db import db_connection
+        try:
+            with db_connection() as conn:
+                cur = conn.cursor()
+                cur.execute(
+                    "SELECT user_id, stars_amount, plan FROM payments WHERE user_id = ? AND stars_amount = ? AND status = 'pending' ORDER BY id DESC LIMIT 1",
+                    (user_id, stars_paid)
+                )
+                row = cur.fetchone()
+                if row:
+                    plan = row['plan']
+                    cur.execute("UPDATE payments SET status = 'completed' WHERE user_id = ? AND stars_amount = ? AND status = 'pending'", (user_id, stars_paid))
+                    logger.info(f"✅ fallback: найден pending план={plan}")
+        except Exception as e:
+            logger.error(f"❌ fallback: {e}")
+
+    # 3. Последний fallback: по stars (без плана) — определить тариф
+    if not plan:
+        plan = f"tokens_unknown_{stars_paid}"
+        logger.warning(f"⚠️ fallback: план не найден, используем {plan}")
+
+    # 4. Обработка подписки
     if plan.startswith("subscription_"):
         try:
             tariff_id = int(plan.replace("subscription_", ""))
         except ValueError:
-            return
-        t = get_tariff(tariff_id)
-        if not t: return
-        plan_name = "premium_plus" if "plus" in t['name'].lower() else "premium"
-        await asyncio.to_thread(add_premium, user_id, t['days'], plan_name, True)
-        await asyncio.to_thread(add_tokens, user_id, t['tokens'])
-        # Мгновенный бэкап после оплаты
-        try:
-            from backup import GitHubBackup
-            await asyncio.to_thread(GitHubBackup().backup_db, reason='после оплаты Stars')
-        except: pass
-        
-        await message.answer(f"✅ Подписка {t['name']} активирована!\n🎁 +{t['tokens']} токенов", reply_markup=helpers.main_menu())
-        return
-
-    if plan.startswith("tokens_"):
-        try:
-            tariff_id = int(plan.replace("tokens_", ""))
-        except ValueError:
             tariff_id = None
-        tokens = 0
-        if tariff_id:
-            t = get_tariff(tariff_id)
-            if t:
-                tokens = t['tokens']
-        if tokens == 0:
-            stars_paid = payment['stars_amount']
-            for t in get_tariffs("tokens"):
-                if t['stars'] == stars_paid:
-                    tokens = t['tokens']
+        t = get_tariff(tariff_id) if tariff_id else None
+        if not t:
+            # fallback: ищем премиум-тариф по stars
+            for tt in get_tariffs("premium"):
+                if tt['stars'] == stars_paid:
+                    t = tt
                     break
-        if tokens > 0:
-            await asyncio.to_thread(add_tokens, user_id, tokens)
+        if t:
+            plan_name = "premium_plus" if "plus" in t['name'].lower() else "premium"
+            await asyncio.to_thread(add_premium, user_id, t['days'], plan_name, True)
+            await asyncio.to_thread(add_tokens, user_id, t['tokens'])
             try:
                 from backup import GitHubBackup
                 await asyncio.to_thread(GitHubBackup().backup_db, reason='после оплаты Stars')
             except Exception:
                 pass
-            await message.answer(f"✅ +{tokens} токенов!", reply_markup=helpers.main_menu())
-        else:
-            await message.answer("❌ Ошибка начисления")
+            await message.answer(
+                f"✅ Подписка {t['name']} активирована!\n🎁 +{t['tokens']} токенов",
+                reply_markup=helpers.main_menu()
+            )
+            return
+        await message.answer("❌ Тариф подписки не найден. Напиши админу.")
         return
 
-    if plan == "tokens":
-        stars_paid = payment['stars_amount']
-        tokens = 0
+    # 5. Обработка токенов
+    tokens = 0
+    if plan.startswith("tokens_"):
+        try:
+            tariff_id = int(plan.replace("tokens_", ""))
+        except ValueError:
+            tariff_id = None
+        if tariff_id:
+            t = get_tariff(tariff_id)
+            if t:
+                tokens = t['tokens']
+    if tokens == 0:
         for t in get_tariffs("tokens"):
             if t['stars'] == stars_paid:
                 tokens = t['tokens']
                 break
-        if tokens > 0:
-            await asyncio.to_thread(add_tokens, user_id, tokens)
-            try:
-                from backup import GitHubBackup
-                await asyncio.to_thread(GitHubBackup().backup_db, reason='после оплаты Stars')
-            except: pass
-            await message.answer(f"✅ +{tokens} токенов!", reply_markup=helpers.main_menu())
-        else:
-            await message.answer("❌ Ошибка начисления")
+    if tokens > 0:
+        await asyncio.to_thread(add_tokens, user_id, tokens)
+        try:
+            from backup import GitHubBackup
+            await asyncio.to_thread(GitHubBackup().backup_db, reason='после оплаты Stars')
+        except Exception:
+            pass
+        await message.answer(f"✅ +{tokens} токенов!", reply_markup=helpers.main_menu())
+    else:
+        await message.answer("❌ Ошибка начисления. Напиши админу.")

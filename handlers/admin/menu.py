@@ -41,6 +41,7 @@ def admin_kb():
          InlineKeyboardButton(text="💾 Бэкап", callback_data="a_backup")],
         [InlineKeyboardButton(text="🎫 Промокоды", callback_data="a_promocodes"),
          InlineKeyboardButton(text="📜 Логи", callback_data="a_logs")],
+        [InlineKeyboardButton(text="🎁 Выдать/Снять", callback_data="a_give_menu")],
         [InlineKeyboardButton(text="ℹ️ О боте", callback_data="a_about")],
         [InlineKeyboardButton(text="🔙 В меню", callback_data="back_to_main")]
     ])
@@ -116,7 +117,11 @@ async def a_stars_balance_cb(callback: types.CallbackQuery):
     except Exception: pass
     
     stars30, count30 = get_payments_summary(days=30)
-    api_line = f"💳 Баланс бота: <b>{balance} ⭐</b>" if balance is not None else "🔌 API: <i>недоступен</i>"
+    if balance is not None:
+        amount = getattr(balance, "amount", balance)
+        api_line = f"💳 Баланс бота: <b>{amount} ⭐</b>"
+    else:
+        api_line = "🔌 API: <i>недоступен</i>"
     text = f"⭐ <b>БАЛАНС STARS</b>\n\n{api_line}\n\n📊 За 30 дней: <b>{stars30} ⭐</b> ({count30} платежей)"
     await safe_edit(callback, text, InlineKeyboardMarkup(inline_keyboard=[[back_btn()]]))
     await helpers.safe_answer(callback)
