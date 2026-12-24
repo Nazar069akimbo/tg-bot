@@ -15,6 +15,7 @@ from .profile import router as profile_router
 from .help import router as help_router
 from .memory import router as memory_router
 from .support import router as support_router
+from .vision import router as vision_router
 from .bonus import router as bonus_router
 
 routers = [
@@ -22,5 +23,5 @@ routers = [
     referral_router, promocode_router, reminders_router, bonus_router,
     admin_router,
     search_router, memory_router, support_router, image_router, file_router,
-    voice_router, inline_router, text_router
+    voice_router, inline_router, vision_router, text_router
 ]
