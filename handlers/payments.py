@@ -1,7 +1,7 @@
 import asyncio
 from aiogram import Router, types, F
 from aiogram.filters import Command
-from aiogram.types import LabeledPrice, InlineKeyboardMarkup, InlineKeyboardButton
+from aiogram.types import LabeledPrice, PreCheckoutQuery, InlineKeyboardMarkup, InlineKeyboardButton
 from database.db import *
 from . import helpers
 from datetime import datetime
@@ -252,6 +252,12 @@ async def sub_tariff_cb(callback: types.CallbackQuery):
     await helpers.safe_answer(callback)
 
 
+@router.pre_checkout_query()
+async def pre_checkout_handler(pre_checkout_query: PreCheckoutQuery):
+    # Telegram ждёт ответ за 10 сек — отвечаем сразу
+    await pre_checkout_query.answer(ok=True)
+
+
 @router.message(F.successful_payment)
 async def payment_success(message: types.Message):
     payload = message.successful_payment.invoice_payload
@@ -279,6 +285,34 @@ async def payment_success(message: types.Message):
         except: pass
         
         await message.answer(f"✅ Подписка {t['name']} активирована!\n🎁 +{t['tokens']} токенов", reply_markup=helpers.main_menu())
+        return
+
+    if plan.startswith("tokens_"):
+        try:
+            tariff_id = int(plan.replace("tokens_", ""))
+        except ValueError:
+            tariff_id = None
+        tokens = 0
+        if tariff_id:
+            t = get_tariff(tariff_id)
+            if t:
+                tokens = t['tokens']
+        if tokens == 0:
+            stars_paid = payment['stars_amount']
+            for t in get_tariffs("tokens"):
+                if t['stars'] == stars_paid:
+                    tokens = t['tokens']
+                    break
+        if tokens > 0:
+            await asyncio.to_thread(add_tokens, user_id, tokens)
+            try:
+                from backup import GitHubBackup
+                await asyncio.to_thread(GitHubBackup().backup_db, reason='после оплаты Stars')
+            except Exception:
+                pass
+            await message.answer(f"✅ +{tokens} токенов!", reply_markup=helpers.main_menu())
+        else:
+            await message.answer("❌ Ошибка начисления")
         return
 
     if plan == "tokens":

@@ -481,10 +481,12 @@ async def pick_model_cb(callback: types.CallbackQuery):
 @router.callback_query(F.data.startswith("always|"))
 async def always_model_cb(callback: types.CallbackQuery):
     task = callback.data.replace("always|", "")
-    set_setting(f"ask_model_{callback.from_user.id}", "no")
-    if task == "image_generate": set_setting(f"ask_image_model_{callback.from_user.id}", "no")
+    if task == "image_generate":
+        set_setting(f"ask_image_model_{callback.from_user.id}", "no")
+    else:
+        set_setting(f"ask_model_{callback.from_user.id}", "no")
     try:
-        save_user_settings(callback.from_user.id, ask_model="no", ask_image_model="no")
+        save_user_settings(callback.from_user.id, ask_model=get_setting(f"ask_model_{callback.from_user.id}") or "yes", ask_image_model=get_setting(f"ask_image_model_{callback.from_user.id}") or "yes")
     except: pass
     state = helpers.user_pages.get(callback.from_user.id, {})
     pending_text = state.get("pending_text")

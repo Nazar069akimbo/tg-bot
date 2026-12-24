@@ -715,7 +715,7 @@ def get_promocodes_list(conn, cursor):
 
 @db_operation
 def create_promocode(conn, cursor, code, bonus_tokens, max_uses=100, days=30):
-    expires = (datetime.now() + timedelta(days=days)).isoformat() if days and days > 0 else None if days > 0 else None
+    expires = (datetime.now() + timedelta(days=days)).isoformat() if days and days > 0 else None if days and days > 0 else None if days > 0 else None
     cursor.execute("INSERT INTO promocodes (code, bonus_tokens, max_uses, created_at, expires_at) VALUES (?, ?, ?, ?, ?)", (code.strip().upper(), bonus_tokens, max_uses, datetime.now().isoformat(), expires))
 
 @db_read

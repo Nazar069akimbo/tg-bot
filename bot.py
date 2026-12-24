@@ -281,7 +281,7 @@ async def main():
 
     await bot.delete_webhook(drop_pending_updates=True)
     logger.info("🚀 Бот готов!")
-    await dp.start_polling(bot, skip_updates=True)
+    await dp.start_polling(bot, skip_updates=True, allowed_updates=["message", "callback_query", "pre_checkout_query"])
 
 if __name__ == "__main__":
     try:
