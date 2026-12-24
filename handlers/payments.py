@@ -353,3 +353,55 @@ async def payment_success(message: types.Message):
         await message.answer(f"✅ +{tokens} токенов!", reply_markup=helpers.main_menu())
     else:
         await message.answer("❌ Ошибка начисления. Напиши админу.")
+
+
+@router.callback_query(F.data == "custom_stars")
+async def custom_stars_cb(callback: types.CallbackQuery):
+    helpers.user_pages[callback.from_user.id] = {"state": "waiting_stars_amount"}
+    await callback.message.edit_text(
+        "⭐ <b>Своя сумма Stars</b>\n\n"
+        "Введи количество Stars (от 1 до 500):\n\n"
+        "⏹ /cancel — отмена",
+        reply_markup=InlineKeyboardMarkup(inline_keyboard=[[
+            InlineKeyboardButton(text="🔙 Отмена", callback_data="buy_tokens")
+        ]])
+    )
+    await helpers.safe_answer(callback)
+
+
+@router.callback_query(F.data == "stars_confirm_yes")
+async def stars_confirm_yes_cb(callback: types.CallbackQuery):
+    user_id = callback.from_user.id
+    state = helpers.user_pages.get(user_id, {})
+    stars = state.get("stars")
+    tokens = state.get("tokens")
+    if not stars or not tokens:
+        await helpers.safe_answer(callback, "❌ Сессия истекла. Начни заново.", show_alert=True)
+        helpers.user_pages.pop(user_id, None)
+        return
+    payload = secrets.token_hex(16)
+    await asyncio.to_thread(create_payment, user_id, stars, payload, f"tokens_custom_{stars}")
+    logger.info(f"💰 custom_stars: user={user_id}, stars={stars}, tokens={tokens}, payload={payload}")
+    try:
+        await callback.bot.send_invoice(
+            chat_id=user_id,
+            title=f"⭐ {stars} Stars → {tokens} токенов",
+            description=f"Покупка {tokens} токенов за {stars} ⭐",
+            payload=payload,
+            provider_token=PROVIDER_TOKEN,
+            currency="XTR",
+            prices=[LabeledPrice(label=f"{stars} ⭐", amount=stars)],
+            start_parameter="custom_stars"
+        )
+    except Exception as e:
+        logger.error(f"❌ Инвойс: {e}")
+        await helpers.safe_answer(callback, f"❌ Ошибка: {str(e)[:100]}", show_alert=True)
+    helpers.user_pages.pop(user_id, None)
+    await helpers.safe_answer(callback)
+
+
+@router.callback_query(F.data == "stars_confirm_no")
+async def stars_confirm_no_cb(callback: types.CallbackQuery):
+    helpers.user_pages.pop(callback.from_user.id, None)
+    await callback.message.edit_text("❌ Отменено.", reply_markup=helpers.main_menu())
+    await helpers.safe_answer(callback)

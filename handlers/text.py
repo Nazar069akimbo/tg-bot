@@ -233,6 +233,35 @@ async def handle_text(message: types.Message):
             return
         return
 
+    # 3.5. СВОЯ СУММА STARS
+    if state_name == "waiting_stars_amount":
+        try:
+            stars = int(text.strip())
+        except ValueError:
+            await message.answer("❌ Введи число (от 1 до 500).")
+            return
+        if stars < 1 or stars > 500:
+            await message.answer("❌ Сумма должна быть от 1 до 500 ⭐.")
+            return
+        tokens = stars * 18
+        helpers.user_pages[user_id] = {"state": "waiting_stars_confirm", "stars": stars, "tokens": tokens}
+        await message.answer(
+            f"⭐ <b>Подтверждение</b>\n\n"
+            f"Ты хочешь купить <b>{stars} ⭐</b>\n"
+            f"Получишь: <b>{tokens} токенов</b>\n\n"
+            f"Вы уверены?",
+            reply_markup=InlineKeyboardMarkup(inline_keyboard=[
+                [InlineKeyboardButton(text="✅ Да, оплатить", callback_data="stars_confirm_yes")],
+                [InlineKeyboardButton(text="❌ Нет, отмена", callback_data="stars_confirm_no")]
+            ])
+        )
+        return
+
+    if state_name == "waiting_stars_confirm":
+        helpers.user_pages.pop(user_id, None)
+        await message.answer("Используй кнопки «Да» / «Нет».")
+        return
+
     # 4. ПРОМОКОД (для юзеров)
     if state_name == "waiting_promo_use":
         code = text.strip().upper()
