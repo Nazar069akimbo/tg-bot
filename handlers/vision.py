@@ -6,7 +6,7 @@ from openai import OpenAI
 from aiogram import Router, types, F
 from aiogram.types import InlineKeyboardMarkup, InlineKeyboardButton
 from database.db import (get_user, get_tokens, spend_tokens, increment_counter,
-                          get_setting, set_setting, log_model_usage)
+                          log_model_usage)
 from . import helpers
 
 router = Router()
@@ -14,7 +14,6 @@ logger = logging.getLogger(__name__)
 
 VISION_MODEL = "gpt-4.1-nano"
 VISION_COST_TOKENS = 10
-VISION_DAILY_LIMIT = {"basic": 2, "premium": 5, "premium_plus": 10}
 
 ADMIN_EMAIL = "mychannell069@gmail.com"
 
@@ -28,36 +27,6 @@ def _get_client():
     except Exception as e:
         logger.error(f"❌ OpenAI client: {e}")
         return None
-
-
-def _today_key(user_id):
-    from datetime import datetime
-    return f"vision_used_{user_id}_{datetime.now().date().isoformat()}"
-
-
-def _get_used_today(user_id):
-    try:
-        val = get_setting(_today_key(user_id))
-        return int(val) if val else 0
-    except Exception:
-        return 0
-
-
-def _inc_used_today(user_id):
-    try:
-        cur = _get_used_today(user_id)
-        set_setting(_today_key(user_id), str(cur + 1))
-    except Exception:
-        pass
-
-
-def _daily_limit(user_id):
-    try:
-        u = get_user(user_id)
-        plan = dict(u).get("plan", "basic") if u else "basic"
-        return VISION_DAILY_LIMIT.get(plan, VISION_DAILY_LIMIT["basic"])
-    except Exception:
-        return VISION_DAILY_LIMIT["basic"]
 
 
 async def _recognize(image_bytes, question):
@@ -99,15 +68,6 @@ async def handle_photo(message: types.Message):
             await message.answer("🔇 Вы ограничены (Репорт). Доступна только поддержка (/support).")
             return
 
-    limit = _daily_limit(user_id)
-    used = _get_used_today(user_id)
-    if used >= limit:
-        await message.answer(
-            f"❌ Лимит распознаваний на сегодня: <b>{limit}</b>.\n"
-            f"💎 Купи Premium для большего лимита: /credits"
-        )
-        return
-
     balance = get_tokens(user_id)
     if balance < VISION_COST_TOKENS:
         await message.answer(
@@ -136,7 +96,6 @@ async def handle_photo(message: types.Message):
         return
 
     await asyncio.to_thread(spend_tokens, user_id, VISION_COST_TOKENS)
-    await asyncio.to_thread(_inc_used_today, user_id)
     try:
         await asyncio.to_thread(log_model_usage, user_id, VISION_MODEL, VISION_COST_TOKENS)
         await asyncio.to_thread(increment_counter, user_id, "images_total")
