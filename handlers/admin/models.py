@@ -1,10 +1,13 @@
-from aiogram import Router, types, F
+﻿from aiogram import Router, types, F
 from aiogram.types import InlineKeyboardMarkup, InlineKeyboardButton
 from database.db import *
 from .. import helpers
 from .menu import back_btn, safe_edit
+import logging
 
 router = Router()
+logger = logging.getLogger(__name__)
+
 
 def models_menu_kb():
     return InlineKeyboardMarkup(inline_keyboard=[
@@ -15,16 +18,22 @@ def models_menu_kb():
         [back_btn("admin_panel")]
     ])
 
+
 @router.callback_query(F.data == "a_models_menu")
 async def a_models_menu_cb(callback: types.CallbackQuery):
     if not is_admin(callback.from_user.id): return
     await safe_edit(callback, "⚙️ <b>УПРАВЛЕНИЕ МОДЕЛЯМИ</b>", models_menu_kb())
     await helpers.safe_answer(callback)
 
+
 @router.callback_query(F.data.startswith("a_models|"))
 async def a_models_cb(callback: types.CallbackQuery):
     if not is_admin(callback.from_user.id): return
     task = callback.data.split("|")[1]
+    await _render_models_list(callback, task)
+
+
+async def _render_models_list(callback: types.CallbackQuery, task: str):
     models = helpers.AVAILABLE_MODELS.get(task, [])
     title = "🎨 <b>Картинки</b>" if task == "image_generate" else "🧠 <b>Текст</b>"
     kb = InlineKeyboardMarkup(inline_keyboard=[])
@@ -35,15 +44,19 @@ async def a_models_cb(callback: types.CallbackQuery):
     await safe_edit(callback, title, kb)
     await helpers.safe_answer(callback)
 
+
 @router.callback_query(F.data.startswith("a_model_edit|"))
 async def a_model_edit_cb(callback: types.CallbackQuery):
     if not is_admin(callback.from_user.id): return
     parts = callback.data.split("|")
     task, mid = parts[1], parts[2]
+    await _render_model_edit(callback, task, mid)
+
+
+async def _render_model_edit(callback: types.CallbackQuery, task: str, mid: str):
     cost = helpers.MODEL_COSTS.get(mid, 0)
     name = helpers.MODEL_NAMES.get(mid, mid)
     disabled = helpers.is_model_disabled(mid)
-    
     kb = InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text="✏️ Изменить цену", callback_data=f"a_model_price|{task}|{mid}")],
         [InlineKeyboardButton(text="🟢 Включить" if disabled else "🔴 Отключить", callback_data=f"a_model_toggle|{task}|{mid}")],
@@ -53,6 +66,7 @@ async def a_model_edit_cb(callback: types.CallbackQuery):
     text = f"⚙️ <b>{name}</b>\nЦена: <b>{cost}</b> токенов\nСтатус: <b>{status}</b>"
     await safe_edit(callback, text, kb)
     await helpers.safe_answer(callback)
+
 
 @router.callback_query(F.data.startswith("a_model_toggle|"))
 async def a_model_toggle_cb(callback: types.CallbackQuery):
@@ -63,17 +77,8 @@ async def a_model_toggle_cb(callback: types.CallbackQuery):
     new_state = "no" if disabled else "yes"
     set_setting(f"model_disabled_{mid}", new_state)
     await helpers.safe_answer(callback, f"✅ {'Включена' if new_state == 'no' else 'Отключена'}", show_alert=True)
-    cost = helpers.MODEL_COSTS.get(mid, 0)
-    name = helpers.MODEL_NAMES.get(mid, mid)
-    disabled = helpers.is_model_disabled(mid)
-    kb = InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(text="✏️ Изменить цену", callback_data=f"a_model_price|{task}|{mid}")],
-        [InlineKeyboardButton(text="🟢 Включить" if disabled else "🔴 Отключить", callback_data=f"a_model_toggle|{task}|{mid}")],
-        [back_btn(f"a_models|{task}")]
-    ])
-    status = "❌ Отключена" if disabled else "✅ Включена"
-    text = f"⚙️ <b>{name}</b>\nЦена: <b>{cost}</b> токенов\nСтатус: <b>{status}</b>"
-    await safe_edit(callback, text, kb)
+    await _render_model_edit(callback, task, mid)
+
 
 @router.callback_query(F.data.startswith("a_model_price|"))
 async def a_model_price_cb(callback: types.CallbackQuery):
@@ -83,6 +88,7 @@ async def a_model_price_cb(callback: types.CallbackQuery):
     helpers.user_pages[callback.from_user.id] = {"state": "waiting_model_price_edit", "model_id": mid}
     await safe_edit(callback, "✏️ Введи новую цену (число):", InlineKeyboardMarkup(inline_keyboard=[[back_btn(f"a_model_edit|{task}|{mid}", "🔙 Отмена")]]))
     await helpers.safe_answer(callback)
+
 
 async def handle_model_price_edit(message: types.Message):
     user_id = message.from_user.id
@@ -100,7 +106,8 @@ async def handle_model_price_edit(message: types.Message):
         for task in ["text_chat", "image_generate"]:
             models = helpers.AVAILABLE_MODELS.get(task, [])
             for i, (m_id, m_name, c, p) in enumerate(models):
-                if m_id == mid: models[i] = (m_id, m_name, new_cost, p)
+                if m_id == mid:
+                    models[i] = (m_id, m_name, new_cost, p)
         from .menu import admin_kb
         await message.answer(f"✅ Цена обновлена: <b>{new_cost}</b> токенов", reply_markup=admin_kb())
     except ValueError:
@@ -108,13 +115,15 @@ async def handle_model_price_edit(message: types.Message):
         return
     helpers.user_pages.pop(user_id, None)
 
+
 @router.callback_query(F.data.startswith("a_models_stats|"))
 async def a_models_stats_cb(callback: types.CallbackQuery):
     if not is_admin(callback.from_user.id): return
     days = int(callback.data.split("|")[1])
     usage = get_model_usage(days=days, limit=20)
     text = f"📊 <b>За {days} дней</b>\n\n"
-    if not usage: text += "Нет данных."
+    if not usage:
+        text += "Нет данных."
     else:
         for i, u in enumerate(usage, 1):
             text += f"{i}. {helpers.MODEL_NAMES.get(u['model'], u['model'])} — {u['cnt']} раз\n"

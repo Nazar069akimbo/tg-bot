@@ -119,21 +119,41 @@ async def handle_text(message: types.Message):
         r_text = (pending.get("text") or "").strip()
         r_time = (pending.get("time") or "").strip()
         r_date = (pending.get("date") or "").strip()
-        # если текста нет — юзер, вероятно, написал текст
+        r_repeat = (pending.get("repeat") or "once").strip()
+        r_interval = pending.get("repeat_interval") or 0
+
+        t_low = text.strip().lower()
+        if "каждый час" in t_low:
+            r_repeat = "hourly"
+        elif "каждый день" in t_low or "ежедневно" in t_low:
+            r_repeat = "daily"
+        elif "каждые" in t_low and "мин" in t_low:
+            m2 = re.search(r'каждые\s+(\d+)\s*мин', t_low)
+            if m2:
+                r_repeat = "interval"
+                r_interval = int(m2.group(1))
+
         if not r_text:
             r_text = text.strip()
-        # попробовать установить, если есть текст и время
         if r_text and r_time:
             full_time = helpers.build_reminder_time(r_date, r_time)
             if full_time:
                 add_reminder(user_id, r_text, full_time.isoformat())
+                try:
+                    from database.db import db_connection
+                    with db_connection() as conn:
+                        cur = conn.cursor()
+                        cur.execute("UPDATE reminders SET repeat = ?, repeat_interval = ? WHERE user_id = ? AND text = ? AND time = ?",
+                                    (r_repeat, r_interval, user_id, r_text, full_time.isoformat()))
+                except Exception:
+                    pass
                 helpers.user_pages.pop(user_id, None)
                 await message.answer(f"⏰ <b>Напоминание установлено!</b>\n\n📝 {r_text}\n🕐 {full_time.strftime('%d.%m.%Y %H:%M')}")
                 return
-        # иначе — обновить состояние и переспросить
-        helpers.user_pages[user_id] = {"state": "waiting_reminder_clarification", "text": r_text, "time": r_time, "date": r_date}
+        helpers.user_pages[user_id] = {"state": "waiting_reminder_clarification", "text": r_text, "time": r_time, "date": r_date, "repeat": r_repeat, "repeat_interval": r_interval}
         await message.answer("❓ Уточни: что и когда напомнить?")
         return
+
 
     # 3. АДМИН-ВВОД
     if state_name in [
@@ -141,7 +161,7 @@ async def handle_text(message: types.Message):
         "waiting_user_search", "waiting_admin_reply", "waiting_admin_reply_to_user",
         "waiting_warn_add", "waiting_warn_remove", "waiting_start_dialog_user", 
         "waiting_model_price_edit", "waiting_price_edit", "waiting_price_add",
-        "waiting_backup_time", "waiting_tribute_link", "waiting_give_premium", "waiting_take_premium",
+        "waiting_backup_time", "waiting_tribute_link", "waiting_version_edit", "waiting_give_premium", "waiting_take_premium",
     ]:
         if not is_admin(user_id):
             helpers.user_pages.pop(user_id, None)
@@ -178,6 +198,10 @@ async def handle_text(message: types.Message):
         elif state_name == "waiting_tribute_link":
             from .admin.prices import handle_tribute_link
             await handle_tribute_link(message)
+            return
+        elif state_name == "waiting_version_edit":
+            from .admin.menu import handle_version_edit
+            await handle_version_edit(message)
             return
         elif state_name in ("waiting_give_tokens", "waiting_give_premium", "waiting_take_premium"):
             from .admin.give import handle_give_input
@@ -283,7 +307,13 @@ async def handle_text(message: types.Message):
         helpers.user_pages.pop(user_id, None)
         return
 
-    # 5. ОТМЕНА
+    # 5. ОТМЕНА (в контексте активного состояния)
+    if state and text.strip().lower() in ("отмена", "передумал", "не хочу", "стоп", "cancel"):
+        helpers.user_pages.pop(user_id, None)
+        await message.answer("✅ Отменено", reply_markup=helpers.main_menu(user_id))
+        return
+
+    # 5.1. /cancel
     if text.strip() == "/cancel":
         helpers.user_pages.pop(user_id, None)
         await message.answer("✅ Отменено", reply_markup=helpers.main_menu())
@@ -429,10 +459,20 @@ async def process_text(message: types.Message, user_id: int, text: str, state: d
             await message.answer(reply_text or f"❓ {question}" or "❓ Уточни.")
             return
 
+        r_repeat = (result.get("repeat") or "once").strip()
+        r_interval = result.get("repeat_interval") or 0
         if r_text and r_time:
             full_time = helpers.build_reminder_time(r_date, r_time)
             if full_time:
                 add_reminder(user_id, r_text, full_time.isoformat())
+                try:
+                    from database.db import db_connection
+                    with db_connection() as conn:
+                        cur = conn.cursor()
+                        cur.execute("UPDATE reminders SET repeat = ?, repeat_interval = ? WHERE user_id = ? AND text = ? AND time = ?",
+                                    (r_repeat, r_interval, user_id, r_text, full_time.isoformat()))
+                except Exception:
+                    pass
                 helpers.user_pages.pop(user_id, None)
                 await message.answer(f"⏰ <b>Напоминание установлено!</b>\n\n📝 {r_text}\n🕐 {full_time.strftime('%d.%m.%Y %H:%M')}")
                 return

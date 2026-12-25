@@ -8,8 +8,6 @@ from aiogram.enums import ParseMode
 from aiogram.fsm.storage.memory import MemoryStorage
 from flask import Flask
 from database.db import (init_db, migrate_db, is_admin, add_admin, db_connection,
-                          get_expiring_subscriptions, mark_subscription_notified,
-                          was_subscription_notified_today, restore_from_user_folders,
                           get_setting, check_tribute_transaction, add_tribute_transaction,
                           add_tokens)
 from handlers import routers
@@ -47,10 +45,12 @@ dp = Dispatcher(storage=MemoryStorage())
 app = Flask(__name__)
 setup_logging(dp, logger)
 
+
 @app.route('/')
 @app.route('/healthz')
 def health():
     return "OK", 200
+
 
 @app.route('/tribute_webhook', methods=['POST'])
 def tribute_webhook():
@@ -117,42 +117,66 @@ def tribute_webhook():
 
     return jsonify({"status": "ok"}), 200
 
+
 def run_flask():
     port = int(os.getenv('PORT', 10000))
     app.run(host='0.0.0.0', port=port, debug=False, use_reloader=False)
 
+
 async def reminder_worker():
+    """Отправка напоминаний: учитывает enabled, repeat (once/daily/hourly/interval), глобальный выключатель."""
     while True:
         await asyncio.sleep(30)
         try:
+            now_utc = datetime.now(timezone.utc)
+            now_iso = now_utc.isoformat()
             with db_connection() as conn:
                 cursor = conn.cursor()
-                now_utc = datetime.now(timezone.utc).isoformat()
-                cursor.execute("SELECT id, user_id, text FROM reminders WHERE sent = 0 AND time <= ?", (now_utc,))
+                cursor.execute(
+                    "SELECT id, user_id, text, time, repeat, repeat_interval FROM reminders WHERE sent = 0 AND (enabled = 1 OR enabled IS NULL) AND time <= ?",
+                    (now_iso,)
+                )
                 for row in cursor.fetchall():
+                    uid = row['user_id']
                     try:
-                        await bot.send_message(row['user_id'], f"⏰ <b>Напоминание:</b>\n{row['text']}")
-                        cursor.execute("UPDATE reminders SET sent = 1 WHERE id = ?", (row['id'],))
-                    except: pass
+                        if get_setting(f"reminders_notify_{uid}") == "no":
+                            continue
+                        await bot.send_message(uid, f"⏰ <b>Напоминание:</b>\n{row['text']}")
+                        repeat = row['repeat'] or 'once'
+                        if repeat == 'once':
+                            cursor.execute("UPDATE reminders SET sent = 1 WHERE id = ?", (row['id'],))
+                        elif repeat == 'daily':
+                            new_time = (datetime.fromisoformat(row['time']) + timedelta(days=1)).isoformat()
+                            cursor.execute("UPDATE reminders SET time = ? WHERE id = ?", (new_time, row['id']))
+                        elif repeat == 'hourly':
+                            new_time = (datetime.fromisoformat(row['time']) + timedelta(hours=1)).isoformat()
+                            cursor.execute("UPDATE reminders SET time = ? WHERE id = ?", (new_time, row['id']))
+                        elif repeat == 'interval':
+                            interval = row['repeat_interval'] or 60
+                            new_time = (datetime.fromisoformat(row['time']) + timedelta(minutes=interval)).isoformat()
+                            cursor.execute("UPDATE reminders SET time = ? WHERE id = ?", (new_time, row['id']))
+                    except Exception:
+                        pass
         except Exception as e:
             logger.error(f"❌ Ошибка воркера напоминаний: {e}")
+
 
 async def subscription_worker():
     while True:
         try:
             now = datetime.now()
             in_3_days = (now + timedelta(days=3)).isoformat()
-
             with db_connection() as conn:
                 cursor = conn.cursor()
-                cursor.execute("SELECT user_id, plan, premium_until FROM users WHERE plan IN ('premium', 'premium_plus') AND premium_until > ? AND premium_until <= ?", (now.isoformat(), in_3_days))
-
+                cursor.execute(
+                    "SELECT user_id, plan, premium_until FROM users WHERE plan IN ('premium', 'premium_plus') AND premium_until > ? AND premium_until <= ?",
+                    (now.isoformat(), in_3_days)
+                )
                 for row in cursor.fetchall():
                     user_id = row['user_id']
                     until = datetime.fromisoformat(row['premium_until'])
                     days_left = (until - now).days
                     plan_name = "Premium+" if row['plan'] == "premium_plus" else "Premium"
-
                     text = f"⚠️ <b>Подписка {plan_name} заканчивается!</b>\n\nОсталось дней: <b>{days_left}</b>\nНе забудь продлить, чтобы сохранить скидку и отсутствие водяных знаков!\n\nПродлить: /credits"
                     try:
                         await bot.send_message(user_id, text)
@@ -162,39 +186,35 @@ async def subscription_worker():
             logger.error(f"❌ Ошибка воркера подписок: {e}")
         await asyncio.sleep(86400)
 
+
 def smart_backup_worker():
     logger.info("✅ Умный воркер бэкапов запущен")
     last_db_time = 0
     last_users_time = 0
     last_daily_date = None
-
     while True:
         try:
             now = datetime.now()
             current_time = time.time()
-
             db_freq = int(get_setting("backup_db_freq") or "0")
             users_freq = int(get_setting("backup_users_freq") or "0")
             daily_time_str = get_setting("backup_time") or "05:00"
-
             if db_freq > 0 and (current_time - last_db_time) >= (db_freq * 60):
                 logger.info(f"⏳ Авто-бэкап БД")
                 GitHubBackup().backup_db(reason='по расписанию')
                 last_db_time = current_time
-
             if users_freq > 0 and (current_time - last_users_time) >= (users_freq * 60):
                 logger.info(f"⏳ Авто-бэкап юзеров")
                 GitHubBackup().backup_users(reason='по расписанию')
                 last_users_time = current_time
-
             try:
                 target_h, target_m = map(int, daily_time_str.split(":"))
                 if now.hour == target_h and now.minute == target_m and last_daily_date != now.date():
                     logger.info(f"⏳ Ежедневный бэкап ({daily_time_str})")
                     GitHubBackup().backup_all(reason='ежедневный')
                     last_daily_date = now.date()
-            except ValueError: pass
-
+            except ValueError:
+                pass
             time.sleep(30)
         except Exception as e:
             logger.error(f"❌ Ошибка умного воркера: {e}")
@@ -202,7 +222,6 @@ def smart_backup_worker():
 
 
 async def bonus_reminder_worker():
-    """Раз в день в 10:00 напоминает тем, кто не забрал бонус и не отключил уведомления."""
     while True:
         try:
             now = datetime.now()
@@ -235,6 +254,7 @@ async def bonus_reminder_worker():
             logger.error(f"❌ Ошибка воркера бонусов: {e}")
         await asyncio.sleep(60)
 
+
 async def main():
     logger.info("🚀 Запуск...")
     global _main_loop
@@ -255,8 +275,12 @@ async def main():
     else:
         logger.info("⏭ Папки юзеров уже на месте")
 
-    try: restore_from_user_folders()
-    except Exception: pass
+    try:
+        from database.db import restore_from_user_folders, restore_bonus_from_folders
+        restore_from_user_folders()
+        restore_bonus_from_folders()
+    except Exception:
+        pass
 
     threading.Thread(target=smart_backup_worker, daemon=True).start()
 
@@ -282,6 +306,7 @@ async def main():
     await bot.delete_webhook(drop_pending_updates=True)
     logger.info("🚀 Бот готов!")
     await dp.start_polling(bot, skip_updates=True, allowed_updates=["message", "callback_query", "pre_checkout_query"])
+
 
 if __name__ == "__main__":
     try:

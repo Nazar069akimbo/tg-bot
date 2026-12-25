@@ -478,6 +478,19 @@ def migrate_db():
         except Exception:
             pass # Колонка уже есть
 
+        try:
+            cursor.execute("ALTER TABLE reminders ADD COLUMN enabled INTEGER DEFAULT 1")
+        except Exception:
+            pass
+        try:
+            cursor.execute("ALTER TABLE reminders ADD COLUMN repeat TEXT DEFAULT 'once'")
+        except Exception:
+            pass
+        try:
+            cursor.execute("ALTER TABLE reminders ADD COLUMN repeat_interval INTEGER DEFAULT 0")
+        except Exception:
+            pass
+
         print("✅ БД в порядке")
 
 
@@ -837,7 +850,7 @@ def add_reminder(conn, cursor, user_id, text, time_str):
 
 @db_read
 def get_user_reminders(conn, cursor, user_id):
-    cursor.execute("SELECT * FROM reminders WHERE user_id = ? AND sent = 0 ORDER BY time ASC", (user_id,))
+    cursor.execute("SELECT * FROM reminders WHERE user_id = ? AND sent = 0 AND (enabled = 1 OR enabled IS NULL) ORDER BY time ASC", (user_id,))
     result = []
     for r in cursor.fetchall():
         d = dict(r)
@@ -1212,3 +1225,26 @@ def get_last_clean_image(conn, cursor, user_id):
         return base64.b64decode(row[0])
     except Exception:
         return None
+
+@db_operation
+def toggle_reminder(conn, cursor, reminder_id):
+    cursor.execute("SELECT enabled FROM reminders WHERE id = ?", (reminder_id,))
+    row = cursor.fetchone()
+    if not row:
+        return False
+    new = 0 if row[0] else 1
+    cursor.execute("UPDATE reminders SET enabled = ? WHERE id = ?", (new, reminder_id))
+    return True
+
+@db_read
+def get_referrals_list(conn, cursor, user_id):
+    cursor.execute("""
+        SELECT r.referred_id, u.username, m.name
+        FROM referrals r
+        LEFT JOIN users u ON u.user_id = r.referred_id
+        LEFT JOIN user_memory m ON m.user_id = r.referred_id
+        WHERE r.referrer_id = ?
+        ORDER BY r.id DESC
+        LIMIT 100
+    """, (user_id,))
+    return [dict(row) for row in cursor.fetchall()]

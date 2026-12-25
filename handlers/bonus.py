@@ -1,4 +1,4 @@
-from aiogram import Router, types, F
+﻿from aiogram import Router, types, F
 from aiogram.filters import Command
 from aiogram.types import InlineKeyboardMarkup, InlineKeyboardButton
 from database.db import (claim_daily_bonus, get_streak_info,
@@ -135,7 +135,6 @@ async def claim_bonus_cb(callback: types.CallbackQuery):
         await helpers.safe_answer(callback, "❌ Ошибка", show_alert=True)
         return
 
-    # Сохраняем streak в папку
     from datetime import datetime
     _save_bonus_to_folder(user_id, streak, datetime.now().date().isoformat())
 
@@ -161,8 +160,6 @@ async def claim_bonus_cb(callback: types.CallbackQuery):
                 text += f" +{reward}"
                 add_tokens(user_id, reward)
             text += "\n"
-
-        # Сохраняем ачивки в папку
         _save_achievements_to_folder(user_id)
 
     await callback.message.edit_text(text, reply_markup=bonus_menu_kb(streak, True, user_id))
@@ -204,7 +201,6 @@ async def noop_cb(callback: types.CallbackQuery):
 
 
 async def notify_achievements(bot, user_id: int):
-    """Вызывается после действий — проверяет новые ачивки и уведомляет."""
     try:
         new_ach = check_and_unlock_achievements(user_id)
         if not new_ach:
@@ -221,10 +217,7 @@ async def notify_achievements(bot, user_id: int):
                 lines.append(f"{e} <b>{n}</b> — <b>+{reward} токенов</b>")
             else:
                 lines.append(f"{e} <b>{n}</b>")
-
-        # Сохраняем в папку
         _save_achievements_to_folder(user_id)
-
         if lines:
             msg = "🏆 <b>Новая ачивка!</b>\n\n" + "\n".join(lines)
             if total_reward:
