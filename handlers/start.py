@@ -1,15 +1,15 @@
-from aiogram import Router, types, F
+﻿from aiogram import Router, types, F
 from aiogram.filters import Command
 from database.db import *
 from utils.user_storage import load_profile, set_user_name
 from . import helpers
+from .admin.menu import BOT_VERSION
 import os, logging
 
 router = Router()
 logger = logging.getLogger(__name__)
 ADMIN_EMAIL = "mychannell069@gmail.com"
 
-# === БЕЗОПАСНОСТЬ: без дефолта ===
 _admin_raw = os.getenv('ADMIN_ID')
 ADMIN_ID = int(_admin_raw) if _admin_raw and _admin_raw.isdigit() else None
 
@@ -22,6 +22,10 @@ async def start_cmd(message: types.Message):
     if state.get("state") == "waiting_reminder_clarification":
         await message.answer("⏰ У тебя есть незавершённое напоминание.\n\nПродолжи или /cancel")
         return
+
+    # /start сбрасывает юзерские состояния (поддержка, промокод, звёзды и т.д.)
+    if state and not str(state.get("state", "")).startswith("waiting_give_"):
+        helpers.user_pages.pop(user_id, None)
 
     username = message.from_user.username or ""
     force_create_user(user_id, username)
@@ -71,18 +75,22 @@ async def start_cmd(message: types.Message):
     else:
         balance_line = "🪙 Токенов: <b>0</b>"
 
+    warn_cnt = get_warnings_count(user_id)
+    warn_line = ""
+    if 0 < warn_cnt < 3:
+        warn_line = f"\n⚠️ У вас <b>{warn_cnt}</b> варн(а). При 3 — блокировка."
+
     text = (
         f"✨ <b>Vertex AI</b>\n\n"
         f"👋 Привет, <b>{name}</b>!\n"
         f"💳 Тариф: {plan_name}\n"
-        f"{balance_line}\n\n"
+        f"{balance_line}\n"
+        f"{warn_line}\n\n"
         f"{trial_text}"
         f"💬 Напиши, что хочешь!\n\n"
+        f"📦 Версия: <b>{BOT_VERSION}</b>\n\n"
         f"📧 Проблемы? Пиши: {ADMIN_EMAIL}"
     )
-    warn_cnt = get_warnings_count(user_id)
-    if 0 < warn_cnt < 3:
-        text += f"\n⚠️ У вас <b>{warn_cnt}</b> варн(а). При 3 — блокировка."
     await message.answer(text, reply_markup=helpers.main_menu())
 
     if is_new and ADMIN_ID:
