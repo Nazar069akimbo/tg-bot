@@ -1,4 +1,4 @@
-from aiogram import types
+﻿from aiogram import types
 from aiogram.types import InlineKeyboardMarkup, InlineKeyboardButton
 from aiogram.exceptions import TelegramBadRequest
 from database.db import *
@@ -14,18 +14,13 @@ user_pages = {}
 user_model = {}
 
 
-# ==================== ССЫЛКИ ====================
-
 def user_link(user_id, name=None):
     display = name or str(user_id)
     display = str(display).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
     return f'<a href="tg://user?id={user_id}">{display}</a>'
 
 
-# ==================== ПРОФИЛЬ И МОДЕЛИ ====================
-
 def get_user_profile(user_id):
-    """Безопасно загружает профиль пользователя из JSON."""
     try:
         from utils.user_storage import load_profile
         return load_profile(user_id)
@@ -34,18 +29,15 @@ def get_user_profile(user_id):
 
 
 def is_model_disabled(model_id):
-    """Проверяет, отключена ли модель админом."""
     try:
         return get_setting(f"model_disabled_{model_id}") == "yes"
     except Exception:
         return False
 
 
-# ==================== ГЛАВНОЕ МЕНЮ ====================
-
-def main_menu():
-    return InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(text="✨ Купить токены", callback_data="buy_tokens"),
+def main_menu(user_id=None):
+    rows = [
+        [InlineKeyboardButton(text="📦 Пакеты и подписки", callback_data="buy_tokens"),
          InlineKeyboardButton(text="📊 Баланс", callback_data="balance")],
         [InlineKeyboardButton(text="🎁 Ежедневный бонус", callback_data="daily_bonus")],
         [InlineKeyboardButton(text="💰 Цены", callback_data="prices"),
@@ -56,15 +48,17 @@ def main_menu():
          InlineKeyboardButton(text="💬 Поддержка", callback_data="support")],
         [InlineKeyboardButton(text="👤 Профиль", callback_data="profile"),
          InlineKeyboardButton(text="❓ Помощь", callback_data="help")],
-        [InlineKeyboardButton(text="🛡️ Админ", callback_data="admin_panel")]
-    ])
+    ]
+    if user_id and is_admin(user_id):
+        rows.append([InlineKeyboardButton(text="🛡️ Админ", callback_data="admin_panel")])
+    return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
 def change_model_kb():
     return InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text="🧠 Текст", callback_data="change_model_text")],
         [InlineKeyboardButton(text="🎨 Картинки", callback_data="change_model_image")],
-        [InlineKeyboardButton(text="🔙 В меню", callback_data="back_to_main")]
+        [InlineKeyboardButton(text="🔙 Назад", callback_data="back_to_main")]
     ])
 
 
@@ -74,8 +68,6 @@ def profile_kb():
         [InlineKeyboardButton(text="🔙 В меню", callback_data="back_to_main")]
     ])
 
-
-# ==================== АДМИН ====================
 
 def admin_kb():
     return InlineKeyboardMarkup(inline_keyboard=[
@@ -91,6 +83,8 @@ def admin_kb():
          InlineKeyboardButton(text="💾 Бэкап", callback_data="a_backup")],
         [InlineKeyboardButton(text="🎫 Промокоды", callback_data="a_promocodes"),
          InlineKeyboardButton(text="📜 Логи", callback_data="a_logs")],
+        [InlineKeyboardButton(text="🎁 Выдать/Снять", callback_data="a_give_menu")],
+        [InlineKeyboardButton(text="ℹ️ О боте", callback_data="a_about")],
         [InlineKeyboardButton(text="🔙 В меню", callback_data="back_to_main")]
     ])
 
@@ -123,8 +117,6 @@ def get_user_name(user_id):
     except Exception:
         return None
 
-
-# ==================== МОДЕЛИ (С НОВЫМИ НАЗВАНИЯМИ И ЦЕНАМИ) ====================
 
 AVAILABLE_MODELS = {
     "text_chat": [
@@ -175,7 +167,6 @@ MODEL_MIN_LEVEL = {
 def can_use_model(user_id, model_id):
     if is_model_disabled(model_id):
         return False
-        
     balance = get_tokens(user_id)
     if balance > 0:
         return True
@@ -195,16 +186,10 @@ def model_choice_kb(task: str, current: str = None, plan: str = "basic", user_ba
     for model_id, model_name, cost, min_plan in models:
         if is_model_disabled(model_id):
             continue
-            
         mark = "✅ " if model_id == current else ""
         cost_str = f" ({cost} ток.)"
         required_level = MODEL_MIN_LEVEL.get(model_id, 0)
-        if has_tokens:
-            icon = ""
-        elif required_level > user_level:
-            icon = " 🔒"
-        else:
-            icon = ""
+        icon = "" if has_tokens or required_level <= user_level else " 🔒"
         kb.inline_keyboard.append([
             InlineKeyboardButton(
                 text=f"{mark}{model_name}{cost_str}{icon}",
@@ -213,6 +198,9 @@ def model_choice_kb(task: str, current: str = None, plan: str = "basic", user_ba
         ])
     kb.inline_keyboard.append([
         InlineKeyboardButton(text="🔒 Больше не спрашивать", callback_data=f"always|{task}")
+    ])
+    kb.inline_keyboard.append([
+        InlineKeyboardButton(text="🔙 Назад", callback_data="change_model")
     ])
     return kb
 

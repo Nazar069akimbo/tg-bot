@@ -1,4 +1,4 @@
-from aiogram import Router, types, F
+﻿from aiogram import Router, types, F
 from database.db import *
 from ai.client import smart_reply, search_web
 from . import helpers
@@ -239,15 +239,24 @@ async def handle_text(message: types.Message):
 
     # 3.5. СВОЯ СУММА STARS
     if state_name == "waiting_stars_amount":
+        mode = state.get("mode", "stars")
         try:
-            stars = int(text.strip())
+            val = int(text.strip())
         except ValueError:
-            await message.answer("❌ Введи число (от 1 до 500).")
+            await message.answer("❌ Введи число.")
             return
-        if stars < 1 or stars > 500:
-            await message.answer("❌ Сумма должна быть от 1 до 500 ⭐.")
-            return
-        tokens = stars * 18
+        if mode == "stars":
+            if val < 1 or val > 500:
+                await message.answer("❌ Сумма должна быть от 1 до 500 ⭐.")
+                return
+            stars = val
+            tokens = stars * 18
+        else:
+            if val < 18 or val > 9000:
+                await message.answer("❌ Сумма должна быть от 18 до 9000 токенов.")
+                return
+            tokens = val
+            stars = (tokens + 17) // 18
         helpers.user_pages[user_id] = {"state": "waiting_stars_confirm", "stars": stars, "tokens": tokens}
         await message.answer(
             f"⭐ <b>Подтверждение</b>\n\n"
@@ -259,7 +268,7 @@ async def handle_text(message: types.Message):
                 [InlineKeyboardButton(text="❌ Нет, отмена", callback_data="stars_confirm_no")]
             ])
         )
-        return
+        return    
 
     if state_name == "waiting_stars_confirm":
         helpers.user_pages.pop(user_id, None)

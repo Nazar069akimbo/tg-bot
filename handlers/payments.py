@@ -10,6 +10,8 @@ router = Router()
 logger = logging.getLogger(__name__)
 PROVIDER_TOKEN = os.getenv('PROVIDER_TOKEN', '')
 
+STARS_TO_TOKENS = 18  # 1 ⭐ = 18 токенов
+
 
 def is_premium(user_id):
     try:
@@ -44,8 +46,9 @@ def prices_text():
 
 def prices_kb():
     return InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(text="🛒 Купить токены", callback_data="buy_tokens")],
-        [InlineKeyboardButton(text="💎 Подписки", callback_data="subscription")],
+        [InlineKeyboardButton(text="🖼 Картинки", callback_data="prices_images"),
+         InlineKeyboardButton(text="🧠 Текст", callback_data="prices_text")],
+        [InlineKeyboardButton(text="📦 Пакеты и подписки", callback_data="buy_tokens")],
         [InlineKeyboardButton(text="🔙 В меню", callback_data="back_to_main")],
     ])
 
@@ -64,13 +67,42 @@ async def prices_cb(callback: types.CallbackQuery):
     await helpers.safe_answer(callback)
 
 
+@router.callback_query(F.data == "prices_images")
+async def prices_images_cb(callback: types.CallbackQuery):
+    models = helpers.AVAILABLE_MODELS.get("image_generate", [])
+    text = "🖼 <b>Цены — Картинки</b>\n\n"
+    for mid, mname, cost, _ in models:
+        text += f"• {mname} — <b>{cost}</b> токенов\n"
+    text += "\n💎 Premium / Premium+ — без водяного знака"
+    kb = InlineKeyboardMarkup(inline_keyboard=[[helpers.back_btn("prices", "🔙 Назад")]])
+    try:
+        await callback.message.edit_text(text, reply_markup=kb)
+    except Exception:
+        await callback.message.answer(text, reply_markup=kb)
+    await helpers.safe_answer(callback)
+
+
+@router.callback_query(F.data == "prices_text")
+async def prices_text_cb(callback: types.CallbackQuery):
+    models = helpers.AVAILABLE_MODELS.get("text_chat", [])
+    text = "🧠 <b>Цены — Текст</b>\n\n"
+    for mid, mname, cost, _ in models:
+        text += f"• {mname} — <b>{cost}</b> токенов\n"
+    kb = InlineKeyboardMarkup(inline_keyboard=[[helpers.back_btn("prices", "🔙 Назад")]])
+    try:
+        await callback.message.edit_text(text, reply_markup=kb)
+    except Exception:
+        await callback.message.answer(text, reply_markup=kb)
+    await helpers.safe_answer(callback)
+
+
 async def buy_tokens_screen(callback=None, message=None):
     user_id = (callback.from_user.id if callback else message.from_user.id)
     prem = is_premium(user_id)
     tariffs = get_tariffs("tokens")
     kb_rows = []
 
-    text = "🛒 Купить токены\n\n"
+    text = "📦 <b>Пакеты токенов и подписки</b>\n\n"
     if prem:
         text += "💎 <b>У тебя Premium! Скидка 20% на все пакеты!</b>\n\n"
 
@@ -204,9 +236,22 @@ async def subscription_cb(callback: types.CallbackQuery):
         )])
     kb_rows.append([InlineKeyboardButton(text="🔙 Назад", callback_data="buy_tokens")])
     kb = InlineKeyboardMarkup(inline_keyboard=kb_rows)
-    text = "💎 Подписки\n\n"
+    text = "💎 <b>Подписки</b>\n\n"
     for t in tariffs:
         text += f"• {t['name']} — {t['price_rub']}₽ / {t['days']} дн ({t['stars']} ⭐)\n  +{t['tokens']} токенов\n"
+    text += (
+        "\n✨ <b>Плюсы Premium:</b>\n"
+        "• Без водяного знака\n"
+        "• Скидка 20% на пакеты\n"
+        "• Приоритетная поддержка\n"
+        "• Галерея картинок\n"
+        "• Ранний доступ\n"
+        "• Больше памяти\n\n"
+        "👑 <b>Плюсы Premium+:</b>\n"
+        "• Всё из Premium\n"
+        "• Прямая линия с админом\n"
+        "• Бейдж 👑\n"
+    )
     try:
         await callback.message.edit_text(text, reply_markup=kb)
     except Exception:
@@ -241,17 +286,43 @@ async def sub_tariff_cb(callback: types.CallbackQuery):
     await helpers.safe_answer(callback)
 
 
+# ============ CUSTOM STARS ============
 @router.callback_query(F.data == "custom_stars")
 async def custom_stars_cb(callback: types.CallbackQuery):
-    helpers.user_pages[callback.from_user.id] = {"state": "waiting_stars_amount"}
-    await callback.message.edit_text(
-        "⭐ <b>Своя сумма Stars</b>\n\n"
-        "Введи количество Stars (от 1 до 500):\n\n"
-        "⏹ /cancel — отмена",
-        reply_markup=InlineKeyboardMarkup(inline_keyboard=[[
-            InlineKeyboardButton(text="🔙 Отмена", callback_data="buy_tokens")
-        ]])
+    text = (
+        "⭐ <b>Своя сумма</b>\n\n"
+        "Выбери, что тебе удобнее:\n"
+        "• «Сколько ⭐ готов оплатить» — введёшь, сколько Stars заплатить\n"
+        "• «Сколько токенов нужно» — введёшь, сколько токенов хочешь получить\n\n"
+        f"1 ⭐ = {STARS_TO_TOKENS} токенов"
     )
+    kb = InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="⭐ Сколько Stars готов оплатить", callback_data="custom_stars_mode|stars")],
+        [InlineKeyboardButton(text="🪙 Сколько токенов нужно", callback_data="custom_stars_mode|tokens")],
+        [InlineKeyboardButton(text="🔙 Отмена", callback_data="buy_tokens")]
+    ])
+    try:
+        await callback.message.edit_text(text, reply_markup=kb)
+    except Exception:
+        await callback.message.answer(text, reply_markup=kb)
+    await helpers.safe_answer(callback)
+
+
+@router.callback_query(F.data.startswith("custom_stars_mode|"))
+async def custom_stars_mode_cb(callback: types.CallbackQuery):
+    mode = callback.data.split("|")[1]  # stars | tokens
+    if mode == "stars":
+        prompt = "⭐ Введи, сколько <b>Stars</b> хочешь заплатить (от 1 до 500):"
+        st = {"state": "waiting_stars_amount", "mode": "stars"}
+    else:
+        prompt = "🪙 Введи, сколько <b>токенов</b> хочешь получить (от 18 до 9000):"
+        st = {"state": "waiting_stars_amount", "mode": "tokens"}
+    helpers.user_pages[callback.from_user.id] = st
+    kb = InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="🔙 Отмена", callback_data="buy_tokens")]])
+    try:
+        await callback.message.edit_text(prompt + "\n\n⏹ /cancel — отмена", reply_markup=kb)
+    except Exception:
+        await callback.message.answer(prompt + "\n\n⏹ /cancel — отмена", reply_markup=kb)
     await helpers.safe_answer(callback)
 
 
@@ -367,7 +438,7 @@ async def payment_success(message: types.Message):
             stars_custom = int(plan.replace("tokens_custom_", ""))
         except ValueError:
             stars_custom = stars_paid
-        tokens = stars_custom * 18
+        tokens = stars_custom * STARS_TO_TOKENS
         if tokens > 0:
             await asyncio.to_thread(add_tokens, user_id, tokens)
             try:
