@@ -1023,6 +1023,16 @@ def get_warnings_count(conn, cursor, user_id):
     cursor.execute("SELECT COUNT(*) FROM warnings WHERE user_id = ?", (user_id,))
     return cursor.fetchone()[0] or 0
 
+
+@db_operation
+def remove_last_warning(conn, cursor, user_id):
+    cursor.execute("SELECT id FROM warnings WHERE user_id = ? ORDER BY id DESC LIMIT 1", (user_id,))
+    row = cursor.fetchone()
+    if not row:
+        return False
+    cursor.execute("DELETE FROM warnings WHERE id = ?", (row[0],))
+    return True
+
 @db_read
 def get_warned_users(conn, cursor, limit=50):
     cursor.execute("SELECT user_id, COUNT(*) as cnt, MAX(created_at) as last_date FROM warnings GROUP BY user_id ORDER BY cnt DESC, last_date DESC LIMIT ?", (limit,))

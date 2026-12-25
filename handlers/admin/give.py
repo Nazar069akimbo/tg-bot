@@ -4,7 +4,6 @@ from database.db import *
 from .. import helpers
 from .menu import back_btn, safe_edit
 import logging
-from datetime import datetime, timedelta
 
 router = Router()
 logger = logging.getLogger(__name__)
@@ -28,7 +27,6 @@ async def a_give_menu_cb(callback: types.CallbackQuery):
     await helpers.safe_answer(callback)
 
 
-# ============ ВЫДАТЬ ТОКЕНЫ ============
 @router.callback_query(F.data == "a_give_tokens")
 async def a_give_tokens_cb(callback: types.CallbackQuery):
     if not is_admin(callback.from_user.id): return
@@ -81,12 +79,11 @@ async def handle_give_tokens(message: types.Message):
     helpers.user_pages.pop(user_id, None)
 
 
-# ============ ВЫДАТЬ PREMIUM ============
 @router.callback_query(F.data == "a_give_premium")
 async def a_give_premium_cb(callback: types.CallbackQuery):
     if not is_admin(callback.from_user.id): return
     helpers.user_pages[callback.from_user.id] = {"state": "waiting_give_premium", "plan": "premium"}
-    await safe_edit(callback, "💎 <b>Выдать Premium</b>\n\nВведи: <code>ID | дни</code>\n\nПример: <code>123456789 | 30</code>\n\n<i>Если дни не указать — по умолчанию 30</i>", InlineKeyboardMarkup(inline_keyboard=[[back_btn("a_give_menu", "🔙 Отмена")]]))
+    await safe_edit(callback, "💎 <b>Выдать Premium</b>\n\nВведи: <code>ID | дни</code>\n\nПример: <code>123456789 | 30</code>", InlineKeyboardMarkup(inline_keyboard=[[back_btn("a_give_menu", "🔙 Отмена")]]))
     await helpers.safe_answer(callback)
 
 
@@ -125,7 +122,6 @@ async def handle_give_premium(message: types.Message):
     helpers.user_pages.pop(user_id, None)
 
 
-# ============ СНЯТЬ PREMIUM ============
 @router.callback_query(F.data == "a_take_premium")
 async def a_take_premium_cb(callback: types.CallbackQuery):
     if not is_admin(callback.from_user.id): return
@@ -149,7 +145,6 @@ async def handle_take_premium(message: types.Message):
             await message.answer("❌ Юзер не найден")
             helpers.user_pages.pop(user_id, None)
             return
-        # сбросить premium
         from database.db import db_connection
         with db_connection() as conn:
             cur = conn.cursor()
@@ -160,7 +155,6 @@ async def handle_take_premium(message: types.Message):
     helpers.user_pages.pop(user_id, None)
 
 
-# ============ ДИСПЕТЧЕР ВВОДА ============
 async def handle_give_input(message: types.Message):
     user_id = message.from_user.id
     state = helpers.user_pages.get(user_id, {})

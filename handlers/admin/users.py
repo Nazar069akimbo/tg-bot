@@ -79,6 +79,8 @@ async def _render_user_manage(callback: types.CallbackQuery, uid: int):
     kb = [[btn_hard]]
     if btn_soft: kb.append([btn_soft])
     kb.append([InlineKeyboardButton(text="⚠️ Выдать варн", callback_data=f"a_user_warn|{uid}")])
+    if warn_cnt > 0:
+        kb.append([InlineKeyboardButton(text="🧹 Снять варн", callback_data=f"a_user_warn_remove|{uid}")])
     kb.append([InlineKeyboardButton(text="✍️ Написать", callback_data=f"a_user_write|{uid}")])
     kb.append([back_btn("a_search_users")])
 
@@ -140,6 +142,18 @@ async def a_user_warn_cb(callback: types.CallbackQuery):
         await helpers.safe_answer(callback, "⚠️ 3-й варн! Авто-блок.", show_alert=True)
     else:
         await helpers.safe_answer(callback, f"⚠️ Варн. Всего: {warn_cnt}/3", show_alert=True)
+    await _render_user_manage(callback, uid)
+
+
+@router.callback_query(F.data.startswith("a_user_warn_remove|"))
+async def a_user_warn_remove_cb(callback: types.CallbackQuery):
+    if not is_admin(callback.from_user.id): return
+    uid = int(callback.data.split("|")[1])
+    removed = remove_last_warning(uid)
+    if removed:
+        await helpers.safe_answer(callback, "🧹 Варн снят", show_alert=True)
+    else:
+        await helpers.safe_answer(callback, "❌ Варнов нет", show_alert=True)
     await _render_user_manage(callback, uid)
 
 
