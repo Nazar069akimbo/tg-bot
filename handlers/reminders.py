@@ -60,15 +60,23 @@ def _fmt_reminder(r):
 async def set_reminder_cmd(message: types.Message):
     text = message.text.replace("/remind", "").strip()
     if not text:
-        await message.answer("❌ Формат: /remind 10:00 Текст")
+        await message.answer("❌ Формат: /remind 10:00 Текст\n\nИли напиши: «Напомни завтра в 10:00 купить хлеб»")
         return
     parts = text.split(" ", 1)
     if len(parts) < 2:
-        await message.answer("❌ Формат: /remind 10:00 Текст")
+        await message.answer("❌ Формат: /remind 10:00 Текст\n\nИли напиши: «Напомни завтра в 10:00 купить хлеб»")
         return
     full_time = helpers.build_reminder_time("today", parts[0])
     if not full_time:
-        await message.answer("❌ Неверное время")
+        # не смогли разобрать время — просим уточнить
+        await message.answer(
+            "❌ Не понял время.\n\n"
+            "Примеры:\n"
+            "• /remind 10:00 купить хлеб\n"
+            "• /remind 18:30 позвонить\n"
+            "• Или напиши в чат: «Напомни через 2 часа позвонить»\n"
+            "• «Напомни завтра в 10:00 купить хлеб»"
+        )
         return
     add_reminder(message.from_user.id, parts[1], full_time.isoformat())
     await message.answer(f"⏰ Установлено!\n\n📝 {parts[1]}\n🕐 {full_time.strftime('%d.%m.%Y %H:%M')}")

@@ -10,7 +10,7 @@ router = Router()
 logger = logging.getLogger(__name__)
 PROVIDER_TOKEN = os.getenv('PROVIDER_TOKEN', '')
 
-STARS_TO_TOKENS = 18  # 1 ⭐ = 18 токенов
+STARS_TO_TOKENS = 15  # 1 ⭐ = 15 токенов
 
 
 def is_premium(user_id):
@@ -74,7 +74,7 @@ async def prices_images_cb(callback: types.CallbackQuery):
     for mid, mname, cost, _ in models:
         text += f"• {mname} — <b>{cost}</b> токенов\n"
     text += "\n💎 Premium / Premium+ — без водяного знака"
-    kb = InlineKeyboardMarkup(inline_keyboard=[[helpers.back_btn("prices", "🔙 Назад")]])
+    kb = InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="🔙 Назад", callback_data="prices")]])
     try:
         await callback.message.edit_text(text, reply_markup=kb)
     except Exception:
@@ -88,7 +88,7 @@ async def prices_text_cb(callback: types.CallbackQuery):
     text = "🧠 <b>Цены — Текст</b>\n\n"
     for mid, mname, cost, _ in models:
         text += f"• {mname} — <b>{cost}</b> токенов\n"
-    kb = InlineKeyboardMarkup(inline_keyboard=[[helpers.back_btn("prices", "🔙 Назад")]])
+    kb = InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="🔙 Назад", callback_data="prices")]])
     try:
         await callback.message.edit_text(text, reply_markup=kb)
     except Exception:

@@ -274,13 +274,13 @@ async def handle_text(message: types.Message):
                 await message.answer("❌ Сумма должна быть от 1 до 500 ⭐.")
                 return
             stars = val
-            tokens = stars * 18
+            tokens = stars * 15
         else:
             if val < 18 or val > 9000:
-                await message.answer("❌ Сумма должна быть от 18 до 9000 токенов.")
+                await message.answer("❌ Сумма должна быть от 15 до 7500 токенов.")
                 return
             tokens = val
-            stars = (tokens + 17) // 18
+            stars = (tokens + 14) // 15
         helpers.user_pages[user_id] = {"state": "waiting_stars_confirm", "stars": stars, "tokens": tokens}
         await message.answer(
             f"⭐ <b>Подтверждение</b>\n\n"
@@ -421,20 +421,43 @@ async def process_text(message: types.Message, user_id: int, text: str, state: d
 
     if action == "reply":
         reply_text = result.get("reply", "Не понял.")
-        # Пост-обработка: вырезать рекламу цен/токенов
-        import re as _re
-        if _re.search(r'(токен|₽|руб|тариф|пакет|подписк|Premium|премиум)', reply_text, _re.IGNORECASE):
-            # заменить на нейтральное
-            reply_text = _re.sub(r'[^.!?]*?(токен|₽|руб|тариф|пакет|подписк|Premium|премиум)[^.!?]*?[.!?]?', '', reply_text, flags=_re.IGNORECASE).strip()
-            if not reply_text:
-                reply_text = "Готово! Если нужны цены — /prices"
+
+        # Жёсткая пост-обработка: убрать рекламу/цены/повторы
+        # 1. Убрать предложения с рекламой
+        ad_patterns = [
+            r'[^.!?\n]*?(токен|₽|руб|тариф|пакет|подписк|Premium|премиум|Stars|⭐|купи|пополни|лей)[^.!?\n]*?[.!?]?',
+        ]
+        for pat in ad_patterns:
+            reply_text = re.sub(pat, '', reply_text, flags=re.IGNORECASE)
+
+        # 2. Убрать повторы подряд (если одно и то же предложение дважды)
+        sentences = [s.strip() for s in re.split(r'(?<=[.!?])\s+', reply_text) if s.strip()]
+        uniq = []
+        for s in sentences:
+            if not uniq or uniq[-1].lower() != s.lower():
+                uniq.append(s)
+        reply_text = " ".join(uniq)
+
+        reply_text = reply_text.strip()
+        if not reply_text:
+            reply_text = "Готово! Если нужны цены — /prices"
+
         await message.answer(reply_text)
-        if reminder_state: helpers.user_pages.pop(user_id, None)
+        try:
+            from utils.user_storage import append_history
+            append_history(user_id, "user", text)
+            append_history(user_id, "assistant", reply_text)
+        except Exception:
+            pass
+        if reminder_state:
+            helpers.user_pages.pop(user_id, None)
         try:
             from .bonus import notify_achievements
             await notify_achievements(message.bot, user_id)
-        except: pass
+        except Exception:
+            pass
         return
+
 
     if action == "generate_image":
         try:

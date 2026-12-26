@@ -19,11 +19,7 @@ async def start_cmd(message: types.Message):
     user_id = message.from_user.id
 
     state = helpers.user_pages.get(user_id, {})
-    if state.get("state") == "waiting_reminder_clarification":
-        await message.answer("⏰ У тебя есть незавершённое напоминание.\n\nПродолжи или /cancel")
-        return
-
-    # /start сбрасывает юзерские состояния (поддержка, промокод, звёзды и т.д.)
+    # /start сбрасывает юзерские состояния (напоминание, поддержка, промокод, звёзды и т.д.)
     if state and not str(state.get("state", "")).startswith("waiting_give_"):
         helpers.user_pages.pop(user_id, None)
 
