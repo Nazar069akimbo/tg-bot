@@ -70,9 +70,19 @@ async def handle_give_tokens(message: types.Message):
             if cur < amount:
                 amount = cur
             add_tokens(target_id, -amount)
+            try:
+                from backup import trigger_smart_backup
+                trigger_smart_backup(immediate=True)
+            except Exception:
+                pass
             await message.answer(f"✅ Снято <b>{amount}</b> токенов у <code>{target_id}</code>", reply_markup=helpers.admin_kb())
         else:
             add_tokens(target_id, amount)
+            try:
+                from backup import trigger_smart_backup
+                trigger_smart_backup(immediate=True)
+            except Exception:
+                pass
             await message.answer(f"✅ Выдано <b>{amount}</b> токенов <code>{target_id}</code>", reply_markup=helpers.admin_kb())
     except Exception as e:
         await message.answer(f"❌ Ошибка: {e}\n\nФормат: <code>ID | количество</code>", reply_markup=helpers.admin_kb())
@@ -115,6 +125,11 @@ async def handle_give_premium(message: types.Message):
             helpers.user_pages.pop(user_id, None)
             return
         add_premium(target_id, days, plan, True)
+        try:
+            from backup import trigger_smart_backup
+            trigger_smart_backup(immediate=True)
+        except Exception:
+            pass
         plan_name = "Premium+" if plan == "premium_plus" else "Premium"
         await message.answer(f"✅ Выдан <b>{plan_name}</b> на <b>{days}</b> дн. юзеру <code>{target_id}</code>", reply_markup=helpers.admin_kb())
     except Exception as e:
@@ -149,6 +164,11 @@ async def handle_take_premium(message: types.Message):
         with db_connection() as conn:
             cur = conn.cursor()
             cur.execute("UPDATE users SET plan = 'basic', premium_until = NULL WHERE user_id = ?", (target_id,))
+        try:
+            from backup import trigger_smart_backup
+            trigger_smart_backup(immediate=True)
+        except Exception:
+            pass
         await message.answer(f"✅ Premium снят у <code>{target_id}</code>", reply_markup=helpers.admin_kb())
     except Exception as e:
         await message.answer(f"❌ Ошибка: {e}", reply_markup=helpers.admin_kb())

@@ -197,16 +197,24 @@ def schedule_users_backup(delay=60):
 def _do_users_backup():
     pass
 
-# === УМНЫЙ БЭКАП (DEBOUNCE) ===
+# === УМНЫЙ БЭКАП (DEBOUNCE 10 мин) ===
 _smart_backup_timer = None
 _smart_backup_lock = threading.Lock()
 
-def trigger_smart_backup():
+def trigger_smart_backup(immediate=False, delay=600):
+    """immediate=True — сразу (для важных действий). delay — сек (600 = 10 мин)."""
     global _smart_backup_timer
+    if immediate:
+        try:
+            logger.info("⏳ Срочный бэкап (важное действие)...")
+            GitHubBackup().backup_db(reason='срочный (важное)')
+        except Exception as e:
+            logger.warning(f"⚠️ Срочный бэкап: {e}")
+        return
     with _smart_backup_lock:
         if _smart_backup_timer is not None:
             _smart_backup_timer.cancel()
-        _smart_backup_timer = threading.Timer(300, _do_smart_backup)
+        _smart_backup_timer = threading.Timer(delay, _do_smart_backup)
         _smart_backup_timer.daemon = True
         _smart_backup_timer.start()
 

@@ -80,6 +80,12 @@ async def handle_text(message: types.Message):
 
     # Умный бэкап отключён (см. smart_backup_worker по расписанию)
 
+    try:
+        from backup import trigger_smart_backup
+        trigger_smart_backup()
+    except Exception:
+        pass
+
     # 1. Проверка блокировок
     user = await asyncio.to_thread(get_user, user_id)
     if user:

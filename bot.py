@@ -188,37 +188,10 @@ async def subscription_worker():
 
 
 def smart_backup_worker():
-    logger.info("✅ Умный воркер бэкапов запущен")
-    last_db_time = 0
-    last_users_time = 0
-    last_daily_date = None
+    """Воркер отключён: бэкапы только по активности (debounce 10 мин) и по важным действиям (immediate)."""
+    logger.info("✅ Умный воркер бэкапов (debounce) — расписание отключено")
     while True:
-        try:
-            now = datetime.now()
-            current_time = time.time()
-            db_freq = int(get_setting("backup_db_freq") or "0")
-            users_freq = int(get_setting("backup_users_freq") or "0")
-            daily_time_str = get_setting("backup_time") or "05:00"
-            if db_freq > 0 and (current_time - last_db_time) >= (db_freq * 60):
-                logger.info(f"⏳ Авто-бэкап БД")
-                GitHubBackup().backup_db(reason='по расписанию')
-                last_db_time = current_time
-            if users_freq > 0 and (current_time - last_users_time) >= (users_freq * 60):
-                logger.info(f"⏳ Авто-бэкап юзеров")
-                GitHubBackup().backup_users(reason='по расписанию')
-                last_users_time = current_time
-            try:
-                target_h, target_m = map(int, daily_time_str.split(":"))
-                if now.hour == target_h and now.minute == target_m and last_daily_date != now.date():
-                    logger.info(f"⏳ Ежедневный бэкап ({daily_time_str})")
-                    GitHubBackup().backup_all(reason='ежедневный')
-                    last_daily_date = now.date()
-            except ValueError:
-                pass
-            time.sleep(30)
-        except Exception as e:
-            logger.error(f"❌ Ошибка умного воркера: {e}")
-            time.sleep(30)
+        time.sleep(3600)
 
 
 async def bonus_reminder_worker():

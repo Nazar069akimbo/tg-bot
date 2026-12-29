@@ -421,8 +421,8 @@ async def payment_success(message: types.Message):
             await asyncio.to_thread(add_premium, user_id, t['days'], plan_name, True)
             await asyncio.to_thread(add_tokens, user_id, t['tokens'])
             try:
-                from backup import GitHubBackup
-                await asyncio.to_thread(GitHubBackup().backup_db, reason='после оплаты Stars')
+                from backup import trigger_smart_backup
+                await asyncio.to_thread(trigger_smart_backup, immediate=True)
             except Exception:
                 pass
             await message.answer(
@@ -469,8 +469,8 @@ async def payment_success(message: types.Message):
         if tokens > 0:
             await asyncio.to_thread(add_tokens, user_id, tokens)
             try:
-                from backup import GitHubBackup
-                await asyncio.to_thread(GitHubBackup().backup_db, reason='после оплаты Stars')
+                from backup import trigger_smart_backup
+                await asyncio.to_thread(trigger_smart_backup, immediate=True)
             except Exception:
                 pass
             await message.answer(f"✅ +{tokens} токенов!", reply_markup=helpers.main_menu())
@@ -487,8 +487,8 @@ async def payment_success(message: types.Message):
         if tokens > 0:
             await asyncio.to_thread(add_tokens, user_id, tokens)
             try:
-                from backup import GitHubBackup
-                await asyncio.to_thread(GitHubBackup().backup_db, reason='после оплаты Stars')
+                from backup import trigger_smart_backup
+                await asyncio.to_thread(trigger_smart_backup, immediate=True)
             except Exception:
                 pass
             await message.answer(f"✅ +{tokens} токенов!", reply_markup=helpers.main_menu())
