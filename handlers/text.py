@@ -1,4 +1,4 @@
-﻿from aiogram import Router, types, F
+from aiogram import Router, types, F
 from database.db import *
 from ai.client import smart_reply, search_web
 from . import helpers

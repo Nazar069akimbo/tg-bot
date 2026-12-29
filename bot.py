@@ -1,4 +1,4 @@
-﻿import os, sys, asyncio, logging, threading, time
+import os, sys, asyncio, logging, threading, time
 from logging.handlers import RotatingFileHandler
 from datetime import datetime, timezone, timedelta
 from dotenv import load_dotenv

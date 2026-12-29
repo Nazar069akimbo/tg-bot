@@ -1,4 +1,4 @@
-﻿from aiogram import Router, types, F
+from aiogram import Router, types, F
 from aiogram.types import InlineKeyboardMarkup, InlineKeyboardButton
 from database.db import *
 from .. import helpers

@@ -1,4 +1,4 @@
-﻿from aiogram import Router, types, F
+from aiogram import Router, types, F
 from aiogram.filters import Command
 from aiogram.types import InlineKeyboardMarkup, InlineKeyboardButton
 from database.db import (claim_daily_bonus, get_streak_info,

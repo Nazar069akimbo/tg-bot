@@ -1,4 +1,4 @@
-﻿from aiogram import types
+from aiogram import types
 from aiogram.types import InlineKeyboardMarkup, InlineKeyboardButton
 from aiogram.exceptions import TelegramBadRequest
 from database.db import *

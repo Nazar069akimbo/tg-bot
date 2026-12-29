@@ -1,4 +1,4 @@
-﻿from aiogram import Router, types, F
+from aiogram import Router, types, F
 from aiogram.filters import Command
 from database.db import *
 from utils.user_storage import load_profile, set_user_name
