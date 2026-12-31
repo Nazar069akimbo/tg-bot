@@ -91,6 +91,23 @@ def smart_reply(user_id: int, text: str, reminder_state: dict = None) -> dict:
     ask_about_self = any(k in low for k in ("что я люблю", "что ты обо мне", "что я за", "помнишь обо мне", "что знаешь обо мне"))
 
     context, history = _get_user_context(user_id, ask_about_self=ask_about_self)
+    # Лимит и кол-во напоминаний (для промпта)
+    reminders_limit_for_prompt = "∞"
+    reminders_used_for_prompt = 0
+    try:
+        from database.db import get_user as _gu, get_user_reminders as _gur
+        _u = _gu(user_id)
+        _plan = dict(_u).get("plan", "basic") if _u else "basic"
+        _lim_map = {"basic": 2, "premium": 20, "premium_plus": 999999}
+        _lim = _lim_map.get(_plan, 2)
+        reminders_limit_for_prompt = "∞" if _lim >= 999999 else str(_lim)
+        try:
+            reminders_used_for_prompt = len(_gur(user_id) or [])
+        except Exception:
+            reminders_used_for_prompt = 0
+    except Exception:
+        pass
+
 
     now = datetime.now()
     now_str = now.strftime("%Y-%m-%d %H:%M (%A)")
@@ -116,6 +133,7 @@ def smart_reply(user_id: int, text: str, reminder_state: dict = None) -> dict:
 О ПОЛЬЗОВАТЕЛЕ:
 {context if context else "(пока ничего)"}
 {reminder_context}
+НАПОМИНАНИЯ: лимит {reminders_limit_for_prompt}, уже стоит {reminders_used_for_prompt}. Не ставь больше, чем (лимит − уже стоит).
 
 Формат JSON:
 {{

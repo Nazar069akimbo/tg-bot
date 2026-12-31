@@ -475,6 +475,55 @@ async def process_text(message: types.Message, user_id: int, text: str, state: d
         return
 
     if action == "set_reminder":
+        from .reminders import _limit as _rem_limit
+        _lim = _rem_limit(user_id)
+        _cur = len(get_user_reminders(user_id) or [])
+        _free = max(0, _lim - _cur) if _lim < 999999 else 999
+
+        reminders_list = result.get("reminders")
+        if reminders_list and isinstance(reminders_list, list):
+            added = 0
+            skipped = 0
+            for rem in reminders_list:
+                if added >= _free:
+                    skipped += 1
+                    continue
+                r_text = (rem.get("text") or "").strip()
+                r_time = (rem.get("time") or "").strip()
+                r_date = (rem.get("date") or "").strip()
+                r_repeat = (rem.get("repeat") or "once").strip()
+                r_interval = rem.get("repeat_interval") or 0
+                if r_text and r_time:
+                    full_time = helpers.build_reminder_time(r_date, r_time)
+                    if full_time:
+                        add_reminder(user_id, r_text, full_time.isoformat())
+                        try:
+                            from database.db import db_connection
+                            with db_connection() as conn:
+                                cur = conn.cursor()
+                                cur.execute("UPDATE reminders SET repeat = ?, repeat_interval = ? WHERE user_id = ? AND text = ? AND time = ?",
+                                            (r_repeat, r_interval, user_id, r_text, full_time.isoformat()))
+                        except Exception:
+                            pass
+                        added += 1
+                    else:
+                        skipped += 1
+                else:
+                    skipped += 1
+            helpers.user_pages.pop(user_id, None)
+            if added:
+                msg = f"⏰ <b>Установлено напоминаний: {added}</b>"
+                if skipped:
+                    msg += f"\n⚠️ Не влезло (лимит {_lim}): {skipped}"
+                await message.answer(msg)
+            else:
+                if _free <= 0:
+                    await message.answer(f"❌ Лимит напоминаний: {_lim}. Удали лишние или купи Premium.")
+                else:
+                    await message.answer("❌ Не смог разобрать напоминания. Попробуй по одному.")
+            return
+
+        # одиночное
         r_text = (result.get("text") or "").strip()
         r_time = (result.get("time") or "").strip()
         r_date = (result.get("date") or "").strip()
@@ -491,6 +540,10 @@ async def process_text(message: types.Message, user_id: int, text: str, state: d
         r_repeat = (result.get("repeat") or "once").strip()
         r_interval = result.get("repeat_interval") or 0
         if r_text and r_time:
+            if _free <= 0:
+                helpers.user_pages.pop(user_id, None)
+                await message.answer(f"❌ Лимит напоминаний: {_lim}. Удали лишние или купи Premium.")
+                return
             full_time = helpers.build_reminder_time(r_date, r_time)
             if full_time:
                 add_reminder(user_id, r_text, full_time.isoformat())
