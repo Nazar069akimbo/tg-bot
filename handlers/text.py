@@ -549,6 +549,10 @@ async def process_text(message: types.Message, user_id: int, text: str, state: d
             return
 
         r_repeat = (result.get("repeat") or "once").strip()
+        if r_repeat == "interval" and not r_time:
+            helpers.user_pages[user_id] = {"state": "waiting_reminder_clarification", "text": (result.get("text") or "").strip(), "time": "", "date": "", "question": "С какого времени начать?"}
+            await message.answer("❓ Уточни: с какого времени начать повтор?")
+            return
         r_interval = result.get("repeat_interval") or 0
         if r_text and r_time:
             if _free <= 0:
