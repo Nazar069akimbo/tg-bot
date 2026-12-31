@@ -475,6 +475,17 @@ async def process_text(message: types.Message, user_id: int, text: str, state: d
         return
 
     if action == "set_reminder":
+        # если LLM сказала "установлено", но нет ни reminders, ни time — уточнить
+        _rl = result.get("reminders")
+        _rt = (result.get("time") or "").strip()
+        _rx = (result.get("text") or "").strip()
+        if not _rl and not _rt:
+            helpers.user_pages[user_id] = {"state": "waiting_reminder_clarification",
+                                            "text": _rx, "time": "", "date": (result.get("date") or "").strip(),
+                                            "question": "На когда и что напомнить?"}
+            await message.answer("❓ Уточни: на когда и что напомнить?\n\nНапример: «на 12:00 и на 13:00 помыть пол» или «через 2 часа позвонить».")
+            return
+
         from .reminders import _limit as _rem_limit
         _lim = _rem_limit(user_id)
         _cur = len(get_user_reminders(user_id) or [])

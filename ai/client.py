@@ -142,6 +142,7 @@ def smart_reply(user_id: int, text: str, reminder_state: dict = None) -> dict:
   "prompt": "...", "text": "...", "time": "HH:MM", "date": "YYYY-MM-DD",
   "repeat": "once | daily | hourly | interval",
   "repeat_interval": 0,
+  "reminders": [{"text": "...", "time": "HH:MM", "date": "...", "repeat": "once"}],
   "need_clarification": true/false, "question": "...",
   "query": "...", "fact": "...",
   "tariff_name": "Старт | Базовый | Выгодный | Профи | Максимум | Premium | Premium+",
@@ -168,7 +169,12 @@ def smart_reply(user_id: int, text: str, reminder_state: dict = None) -> dict:
 6. При активном напоминании — не переспрашивай уже собранные поля.
 7. Невалидное время (24:61) → reply="24:61 — такого времени не существует." + need_clarification=true.
 8. «сегодня» → date="today", «завтра» → date="tomorrow".
-9. «каждый час» → repeat="hourly". «каждый день» → repeat="daily". «каждые N минут» → repeat="interval", repeat_interval=N.
+9. Напоминания:
+- Одно: action="set_reminder", поля "text", "time" (HH:MM), "date", "repeat".
+- Несколько в одном сообщении (например, «на 12:00 и на 13:00 помыть пол»): action="set_reminder", поле "reminders": [{"text": "...", "time": "HH:MM", "date": "...", "repeat": "..."}, ...]. НЕ дублируй их в "text"/"time".
+- Если не хватает времени или текста — need_clarification=true, question="...", reply="Уточни: ...". НЕ пиши «установлено», пока не заполнил поля.
+- В reply пиши «Установлено», ТОЛЬКО если реально вернул "reminders" (или "text"+"time").
+- «каждый час» → repeat="hourly". «каждый день» → repeat="daily". «каждые N минут» → repeat="interval", repeat_interval=N.
 10. remember: «я люблю X» → fact="пользователь любит X", reply="Круто! Запомнил 😊".
 11. change_name: «меня зовут Илья» / «смени имя на Илья» → action="change_name", name="Илья", reply="Ок, теперь ты Илья! 😊".
 12. Если пользователь опровергает факт («я не люблю морковку» после «люблю морковку») → action="remember", fact="не любит морковку", reply="Понял, исправил!".
