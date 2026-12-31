@@ -1,4 +1,4 @@
-import os
+﻿import os
 import json
 import re
 import logging
@@ -142,7 +142,7 @@ def smart_reply(user_id: int, text: str, reminder_state: dict = None) -> dict:
   "prompt": "...", "text": "...", "time": "HH:MM", "date": "YYYY-MM-DD",
   "repeat": "once | daily | hourly | interval",
   "repeat_interval": 0,
-  "reminders": [{"text": "...", "time": "HH:MM", "date": "...", "repeat": "once"}],
+  "reminders": [{{"text": "...", "time": "HH:MM", "date": "...", "repeat": "once"}}],
   "need_clarification": true/false, "question": "...",
   "query": "...", "fact": "...",
   "tariff_name": "Старт | Базовый | Выгодный | Профи | Максимум | Premium | Premium+",
