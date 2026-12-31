@@ -171,7 +171,7 @@ def smart_reply(user_id: int, text: str, reminder_state: dict = None) -> dict:
 8. «сегодня» → date="today", «завтра» → date="tomorrow".
 9. Напоминания:
 - Одно: action="set_reminder", поля "text", "time" (HH:MM), "date", "repeat".
-- Несколько в одном сообщении (например, «на 12:00 и на 13:00 помыть пол»): action="set_reminder", поле "reminders": [{"text": "...", "time": "HH:MM", "date": "...", "repeat": "..."}, ...]. НЕ дублируй их в "text"/"time".
+- Несколько в одном сообщении (например, «на 12:00 и на 13:00 помыть пол»): action="set_reminder", поле "reminders": [{{"text": "...", "time": "HH:MM", "date": "...", "repeat": "..."}}, ...]. НЕ дублируй их в "text"/"time".
 - Если не хватает времени или текста — need_clarification=true, question="...", reply="Уточни: ...". НЕ пиши «установлено», пока не заполнил поля.
 - В reply пиши «Установлено», ТОЛЬКО если реально вернул "reminders" (или "text"+"time").
 - «каждый час» → repeat="hourly". «каждый день» → repeat="daily". «каждые N минут» → repeat="interval", repeat_interval=N.
