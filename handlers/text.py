@@ -504,6 +504,7 @@ async def process_text(message: types.Message, user_id: int, text: str, state: d
                 r_date = (rem.get("date") or "").strip()
                 r_repeat = (rem.get("repeat") or "once").strip()
                 r_interval = rem.get("repeat_interval") or 0
+                r_end_time = (rem.get("end_time") or "").strip()
                 if r_text and r_time:
                     full_time = helpers.build_reminder_time(r_date, r_time)
                     if full_time:
