@@ -133,7 +133,7 @@ async def reminder_worker():
             with db_connection() as conn:
                 cursor = conn.cursor()
                 cursor.execute(
-                    "SELECT id, user_id, text, time, repeat, repeat_interval FROM reminders WHERE sent = 0 AND (enabled = 1 OR enabled IS NULL) AND time <= ?",
+                    "SELECT id, user_id, text, time, repeat, repeat_interval, end_time FROM reminders WHERE sent = 0 AND (enabled = 1 OR enabled IS NULL) AND time <= ?",
                     (now_iso,)
                 )
                 for row in cursor.fetchall():
@@ -153,6 +153,20 @@ async def reminder_worker():
                             cursor.execute("UPDATE reminders SET time = ? WHERE id = ?", (new_time, row['id']))
                         elif repeat == 'interval':
                             interval = row['repeat_interval'] or 60
+                            end_time_str = None
+                            try:
+                                end_time_str = row['end_time']
+                            except Exception:
+                                end_time_str = None
+                            if end_time_str:
+                                try:
+                                    end_dt = datetime.fromisoformat(end_time_str)
+                                    next_dt = datetime.fromisoformat(row['time']) + timedelta(minutes=interval)
+                                    if next_dt > end_dt:
+                                        cursor.execute("UPDATE reminders SET sent = 1 WHERE id = ?", (row['id'],))
+                                        continue
+                                except Exception:
+                                    pass
                             new_time = (datetime.fromisoformat(row['time']) + timedelta(minutes=interval)).isoformat()
                             cursor.execute("UPDATE reminders SET time = ? WHERE id = ?", (new_time, row['id']))
                     except Exception:

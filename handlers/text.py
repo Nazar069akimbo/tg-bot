@@ -144,13 +144,13 @@ async def handle_text(message: types.Message):
         if r_text and r_time:
             full_time = helpers.build_reminder_time(r_date, r_time)
             if full_time:
-                add_reminder(user_id, r_text, full_time.isoformat())
+                add_reminder(user_id, r_text, full_time.isoformat(), r_end_time if r_repeat == "interval" else None)
                 try:
                     from database.db import db_connection
                     with db_connection() as conn:
                         cur = conn.cursor()
-                        cur.execute("UPDATE reminders SET repeat = ?, repeat_interval = ? WHERE user_id = ? AND text = ? AND time = ?",
-                                    (r_repeat, r_interval, user_id, r_text, full_time.isoformat()))
+                        cur.execute("UPDATE reminders SET repeat = ?, repeat_interval = ?, end_time = ? WHERE user_id = ? AND text = ? AND time = ?",
+                                    (r_repeat, r_interval, r_end_time if r_repeat == "interval" else None, user_id, r_text, full_time.isoformat()))
                 except Exception:
                     pass
                 helpers.user_pages.pop(user_id, None)
@@ -507,13 +507,13 @@ async def process_text(message: types.Message, user_id: int, text: str, state: d
                 if r_text and r_time:
                     full_time = helpers.build_reminder_time(r_date, r_time)
                     if full_time:
-                        add_reminder(user_id, r_text, full_time.isoformat())
+                        add_reminder(user_id, r_text, full_time.isoformat(), r_end_time if r_repeat == "interval" else None)
                         try:
                             from database.db import db_connection
                             with db_connection() as conn:
                                 cur = conn.cursor()
-                                cur.execute("UPDATE reminders SET repeat = ?, repeat_interval = ? WHERE user_id = ? AND text = ? AND time = ?",
-                                            (r_repeat, r_interval, user_id, r_text, full_time.isoformat()))
+                                cur.execute("UPDATE reminders SET repeat = ?, repeat_interval = ?, end_time = ? WHERE user_id = ? AND text = ? AND time = ?",
+                                            (r_repeat, r_interval, r_end_time if r_repeat == "interval" else None, user_id, r_text, full_time.isoformat()))
                         except Exception:
                             pass
                         added += 1
@@ -549,6 +549,7 @@ async def process_text(message: types.Message, user_id: int, text: str, state: d
             return
 
         r_repeat = (result.get("repeat") or "once").strip()
+        r_end_time = (result.get("end_time") or "").strip()
         if r_repeat == "interval" and not r_time:
             helpers.user_pages[user_id] = {"state": "waiting_reminder_clarification", "text": (result.get("text") or "").strip(), "time": "", "date": "", "question": "С какого времени начать?"}
             await message.answer("❓ Уточни: с какого времени начать повтор?")
@@ -561,13 +562,13 @@ async def process_text(message: types.Message, user_id: int, text: str, state: d
                 return
             full_time = helpers.build_reminder_time(r_date, r_time)
             if full_time:
-                add_reminder(user_id, r_text, full_time.isoformat())
+                add_reminder(user_id, r_text, full_time.isoformat(), r_end_time if r_repeat == "interval" else None)
                 try:
                     from database.db import db_connection
                     with db_connection() as conn:
                         cur = conn.cursor()
-                        cur.execute("UPDATE reminders SET repeat = ?, repeat_interval = ? WHERE user_id = ? AND text = ? AND time = ?",
-                                    (r_repeat, r_interval, user_id, r_text, full_time.isoformat()))
+                        cur.execute("UPDATE reminders SET repeat = ?, repeat_interval = ?, end_time = ? WHERE user_id = ? AND text = ? AND time = ?",
+                                    (r_repeat, r_interval, r_end_time if r_repeat == "interval" else None, user_id, r_text, full_time.isoformat()))
                 except Exception:
                     pass
                 helpers.user_pages.pop(user_id, None)
