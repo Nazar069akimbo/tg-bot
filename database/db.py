@@ -491,6 +491,11 @@ def migrate_db():
         except Exception:
             pass
 
+        try:
+            cursor.execute("ALTER TABLE reminders ADD COLUMN end_time TEXT")
+        except Exception:
+            pass
+
         print("✅ БД в порядке")
 
 
@@ -841,7 +846,7 @@ def was_subscription_notified_today(conn, cursor, user_id):
     return bool(row and row[0] == datetime.now().date().isoformat())
 
 @db_operation
-def add_reminder(conn, cursor, user_id, text, time_str):
+def add_reminder(conn, cursor, user_id, text, time_str, end_time=None):
     try:
         dt_local = datetime.fromisoformat(time_str)
         time_str = (dt_local - timedelta(hours=TIMEZONE_OFFSET)).isoformat()
