@@ -92,19 +92,13 @@ def smart_reply(user_id: int, text: str, reminder_state: dict = None) -> dict:
 
     context, history = _get_user_context(user_id, ask_about_self=ask_about_self)
     # Лимит и кол-во напоминаний (для промпта)
-    reminders_limit_for_prompt = "∞"
-    reminders_used_for_prompt = 0
     try:
-        from database.db import get_user as _gu, get_user_reminders as _gur
         _u = _gu(user_id)
         _plan = dict(_u).get("plan", "basic") if _u else "basic"
         _lim_map = {"basic": 2, "premium": 20, "premium_plus": 999999}
         _lim = _lim_map.get(_plan, 2)
-        reminders_limit_for_prompt = "∞" if _lim >= 999999 else str(_lim)
         try:
-            reminders_used_for_prompt = len(_gur(user_id) or [])
         except Exception:
-            reminders_used_for_prompt = 0
     except Exception:
         pass
 
@@ -133,7 +127,6 @@ def smart_reply(user_id: int, text: str, reminder_state: dict = None) -> dict:
 О ПОЛЬЗОВАТЕЛЕ:
 {context if context else "(пока ничего)"}
 {reminder_context}
-НАПОМИНАНИЯ: лимит {reminders_limit_for_prompt}, уже стоит {reminders_used_for_prompt}. Не ставь больше, чем (лимит − уже стоит).
 
 Формат JSON:
 {{
@@ -149,11 +142,9 @@ def smart_reply(user_id: int, text: str, reminder_state: dict = None) -> dict:
 ДЕЙСТВИЯ:
 - reply — просто ответ. Поле "reply".
 - generate_image — картинка. Поле "prompt".
-- set_reminder — напоминание. Поля text/time/date/repeat/repeat_interval.
 - remember — запомнить. Поле "fact" И "reply".
 - change_name — сменить имя. Поле "name" И "reply".
 - search_web — поиск. Поле "query".
-- delete_reminder / delete_all_reminders / list_reminders / cancel_reminder.
 - show_profile / show_balance / show_referral / show_prices / show_credits / show_help.
 - buy_tariff — выставить счёт. Поле "tariff_name" = точное имя тарифа.
 
@@ -167,11 +158,7 @@ def smart_reply(user_id: int, text: str, reminder_state: dict = None) -> dict:
 7. Невалидное время (24:61) → reply="24:61 — такого времени не существует." + need_clarification=true.
 8. «сегодня» → date="today", «завтра» → date="tomorrow".
 9. Напоминания:
-- Одно: action="set_reminder", поля "text", "time" (HH:MM), "date", "repeat".
-- Несколько в одном сообщении (например, «на 12:00 и на 13:00 помыть пол»): action="set_reminder", поле "reminders": [{{"text": "...", "time": "HH:MM", "date": "...", "repeat": "..."}}, ...]. НЕ дублируй их в "text"/"time".
 - Если не хватает времени или текста — need_clarification=true, question="...", reply="Уточни: ...". НЕ пиши «установлено», пока не заполнил поля.
-- В reply пиши «Установлено», ТОЛЬКО если реально вернул "reminders" (или "text"+"time").
-- «каждый час» → repeat="hourly". «каждый день» → repeat="daily". «каждые N минут» → repeat="interval", repeat_interval=N, time="HH:MM" (начало), end_time="HH:MM" (конец, если указан диапазон). «каждые 30 минут с 12 до 15» → repeat="interval", repeat_interval=30, time="12:00", end_time="15:00".
 10. remember: «я люблю X» → fact="пользователь любит X", reply="Круто! Запомнил 😊".
 11. change_name: «меня зовут Илья» / «смени имя на Илья» → action="change_name", name="Илья", reply="Ок, теперь ты Илья! 😊".
 12. Если пользователь опровергает факт («я не люблю морковку» после «люблю морковку») → action="remember", fact="не любит морковку", reply="Понял, исправил!".
