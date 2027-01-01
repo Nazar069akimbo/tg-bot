@@ -137,13 +137,9 @@ def smart_reply(user_id: int, text: str, reminder_state: dict = None) -> dict:
 
 Формат JSON:
 {{
-  "action": "reply | generate_image | set_reminder | cancel_reminder | delete_reminder | delete_all_reminders | list_reminders | search_web | remember | change_name | show_profile | show_balance | show_referral | show_prices | show_credits | show_help | buy_tariff",
+  "action": "reply | generate_image | search_web | remember | change_name | show_profile | show_balance | show_referral | show_prices | show_credits | show_help | buy_tariff",
   "reply": "текст для пользователя (ВСЕГДА заполняй)",
   "prompt": "...", "text": "...", "time": "HH:MM", "date": "YYYY-MM-DD",
-  "repeat": "once | daily | hourly | interval",
-  "end_time": "HH:MM (конец для interval)",
-  "repeat_interval": 0,
-  "reminders": [{{"text": "...", "time": "HH:MM", "date": "...", "repeat": "once"}}],
   "need_clarification": true/false, "question": "...",
   "query": "...", "fact": "...",
   "tariff_name": "Старт | Базовый | Выгодный | Профи | Максимум | Premium | Premium+",

@@ -42,8 +42,6 @@ def main_menu(user_id=None):
         [InlineKeyboardButton(text="🎁 Ежедневный бонус", callback_data="daily_bonus")],
         [InlineKeyboardButton(text="💰 Цены", callback_data="prices"),
          InlineKeyboardButton(text="👥 Рефералы", callback_data="referral")],
-        [InlineKeyboardButton(text="⏰ Напоминания", callback_data="my_reminders"),
-         InlineKeyboardButton(text="⚙️ Сменить модель", callback_data="change_model")],
         [InlineKeyboardButton(text="🎁 Ввести промокод", callback_data="promo_use"),
          InlineKeyboardButton(text="💬 Поддержка", callback_data="support")],
         [InlineKeyboardButton(text="👤 Профиль", callback_data="profile"),

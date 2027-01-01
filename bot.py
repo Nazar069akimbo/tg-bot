@@ -286,7 +286,6 @@ async def main():
         types.BotCommand(command="help", description="❓ Помощь"),
     ])
 
-    asyncio.create_task(reminder_worker())
     asyncio.create_task(subscription_worker())
     asyncio.create_task(bonus_reminder_worker())
 

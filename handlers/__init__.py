@@ -9,7 +9,6 @@ from .promocode import router as promocode_router
 from .file import router as file_router
 from .voice import router as voice_router
 from .search import router as search_router
-from .reminders import router as reminders_router
 from .inline import router as inline_router
 from .profile import router as profile_router
 from .help import router as help_router
@@ -20,7 +19,7 @@ from .bonus import router as bonus_router
 
 routers = [
     start_router, balance_router, profile_router, help_router, payments_router,
-    referral_router, promocode_router, reminders_router, bonus_router,
+    referral_router, promocode_router, bonus_router,
     admin_router,
     search_router, memory_router, support_router, image_router, file_router,
     voice_router, inline_router, vision_router, text_router
